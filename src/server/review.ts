@@ -5,7 +5,7 @@
  * Off, and hidden, unless REVIEW_EMAIL and REVIEW_CODE (16+ characters) are both set.
  */
 import { createHash, timingSafeEqual } from "node:crypto";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, gt, isNull } from "drizzle-orm";
 import type { User } from "./auth";
 import { startSession } from "./auth";
 import { createCall, pick } from "./calls";
@@ -34,6 +34,9 @@ export async function reviewLogin(db: Db, code: string, ip: string, now = new Da
   // Same answer for every failure, so the code can't be probed.
   if (!cfg || !same(code.trim(), cfg.code)) throw new AppError("invalid", "That code isn't right.");
   const user = await ensureReviewUser(db);
+  // The demo is checked at every sign-in, not only at server start: open calls lock after a day or two, and a
+  // reviewer may have left the group or deleted the account in an earlier review.
+  await ensureReviewDemo(db, now);
   const { sessionToken, expiresAt } = await startSession(db, user.id, now);
   return { sessionToken, expiresAt, user };
 }
@@ -49,8 +52,9 @@ async function ensureReviewUser(db: Db) {
 }
 
 /**
- * Makes sure the review account has a demo group with friends and calls at every stage. Idempotent: does
- * nothing if the group is already there. Called at server start when review access is configured.
+ * Makes sure the review account has a demo group with friends and calls at every stage. Idempotent: if the group
+ * is there, it only adds fresh open calls when none are left to pick on. Called at server start and at every
+ * demo sign-in when review access is configured.
  */
 export async function ensureReviewDemo(db: Db, now = new Date()) {
   if (!reviewConfig()) return;
@@ -60,7 +64,6 @@ export async function ensureReviewDemo(db: Db, now = new Date()) {
     .from(groups)
     .innerJoin(members, and(eq(members.groupId, groups.id), eq(members.userId, reviewer.id), isNull(members.leftAt)))
     .where(eq(groups.name, DEMO_GROUP));
-  if (existing.length) return;
 
   const H = 3600_000;
   const ago = (h: number) => new Date(now.getTime() - h * H);
@@ -70,15 +73,29 @@ export async function ensureReviewDemo(db: Db, now = new Date()) {
   const leo = await userFor(db, "leo@review.invalid", "Leo");
   const zoe = await userFor(db, "zoe@review.invalid", "Zoe");
 
+  // Open: the reviewer can pick. Picks stay open for a week, so a review that takes days still finds them.
+  const addOpenCalls = async (groupId: string) => {
+    await createCall(db, mia, groupId, { text: "Who’ll be late to Saturday’s dinner?", kind: "member", lockAt: ahead(24 * 7), eventAt: ahead(24 * 8) }, now);
+    const yesNo = await createCall(db, leo, groupId, { text: "Will it rain on the picnic?", kind: "yes_no", lockAt: ahead(24 * 6), eventAt: ahead(24 * 7) }, now);
+    await pick(db, zoe, yesNo, "yes", now);
+  };
+
+  if (existing.length) {
+    const groupId = existing[0].id;
+    const open = await db
+      .select({ id: calls.id })
+      .from(calls)
+      .where(and(eq(calls.groupId, groupId), eq(calls.status, "active"), gt(calls.lockAt, ahead(1))));
+    if (!open.length) await addOpenCalls(groupId);
+    return;
+  }
+
   const start = ago(24 * 5);
   const groupId = await createGroup(db, reviewer, { name: DEMO_GROUP, timeZone: "UTC", displayName: "Reviewer", color: "violet" }, start);
   const invite = (await groupForMember(db, reviewer, groupId)).inviteToken!;
   for (const [u, n] of [[mia, "Mia"], [leo, "Leo"], [zoe, "Zoe"]] as const) await joinGroup(db, u, invite, n, "review", start);
 
-  // Open: the reviewer can pick.
-  await createCall(db, mia, groupId, { text: "Who’ll be late to Saturday’s dinner?", kind: "member", lockAt: ahead(30), eventAt: ahead(48) }, ago(1));
-  const yesNo = await createCall(db, leo, groupId, { text: "Will it rain on the picnic?", kind: "yes_no", lockAt: ahead(20), eventAt: ahead(26) }, ago(2));
-  await pick(db, zoe, yesNo, "yes", ago(1));
+  await addOpenCalls(groupId);
 
   // Settled: the reviewer called it (shows the stamp and points).
   const won = await createCall(db, zoe, groupId, { text: "Will the pizza arrive within 30 minutes?", kind: "yes_no", lockAt: ago(30), eventAt: ago(29) }, ago(40));
