@@ -62,6 +62,22 @@ describe("App Review demo group", () => {
     expect(won.myPoints).toBeGreaterThan(0);
   });
 
+  it("tops up open calls at sign-in once the old ones have closed, days later", async () => {
+    enable();
+    const start = new Date("2026-12-10T12:00:00Z");
+    const { user } = await reviewLogin(db, CODE, "1.0.0.5", start);
+    const later = new Date(start.getTime() + 20 * 86400_000);
+    await reviewLogin(db, CODE, "1.0.0.5", later);
+    const groups = (await myGroups(db, user)).filter((g) => g.name === "App Review demo");
+    expect(groups).toHaveLength(1);
+    const list = await callsForMember(db, user, groups[0].id, later);
+    expect(list.some((c) => c.canPick)).toBe(true);
+    // A second sign-in while calls are still open adds nothing.
+    const count = list.length;
+    await reviewLogin(db, CODE, "1.0.0.5", later);
+    expect(await callsForMember(db, user, groups[0].id, later)).toHaveLength(count);
+  });
+
   it("does nothing when review access isn't configured", async () => {
     await ensureReviewDemo(db);
     expect(reviewConfig()).toBeNull();
