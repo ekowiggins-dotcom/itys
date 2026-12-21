@@ -9,6 +9,7 @@ import { Toast } from "../../components/Toast";
 import { Sheet } from "../../components/Sheet";
 import { CalledItStamp } from "../../components/Stamp";
 import { Celebrate } from "../../components/Celebrate";
+import { Tip } from "../../components/Tip";
 import { haptic } from "../../NativeBridge";
 import { inviteMessage } from "@/lib/invite-text";
 import type { CallView } from "@/server/call-views";
@@ -178,6 +179,9 @@ export function CallCard({
       )}
       <p className="call-text">{call.text}</p>
       {call.subject && <p className="muted small">About {call.isAboutMe ? "you" : call.subject}</p>}
+      {call.canPick && !call.myPick && (
+        <Tip id="pick">Make your pick. Picks stay secret until they close, then everyone sees the split.</Tip>
+      )}
 
       {call.kind === "member" ? (
         <form action={action} className="people-options" onSubmit={() => void haptic("light")}>
@@ -285,6 +289,9 @@ export function CallCard({
         <div className="phase">
           {call.canSettle ? (
             <>
+              <Tip id="settle">
+                Tap what actually happened. Friends get a little time to check it, then right picks score 10 to 40 points.
+              </Tip>
               <p className="small">
                 <strong>What happened?</strong>{" "}
                 {call.isSettler ? "You're the settler for this call." : "The settler hasn't entered a result, so anyone can."}

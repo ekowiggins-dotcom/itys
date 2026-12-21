@@ -39,8 +39,8 @@ export const newCallSchema = z
   });
 export type NewCall = z.input<typeof newCallSchema>;
 
-/** Creates a call. Returns its id. */
-export async function createCall(db: Db, user: User, groupId: string, input: NewCall, now = new Date()) {
+/** Checks a new call's wording and times (everything that doesn't need the group). Returns the parsed call. */
+export function validateNewCall(input: NewCall, now = new Date()) {
   const data = newCallSchema.parse(input);
   checkCallText(data.text, ...(data.options ?? []));
   if (data.lockAt.getTime() < now.getTime() + MIN_LOCK_LEAD_MS) {
@@ -52,6 +52,12 @@ export async function createCall(db: Db, user: User, groupId: string, input: New
   if (data.eventAt.getTime() > data.lockAt.getTime() + MAX_EVENT_AFTER_LOCK_MS) {
     throw new AppError("invalid", "The result should be known within 90 days of picks closing.");
   }
+  return data;
+}
+
+/** Creates a call. Returns its id. */
+export async function createCall(db: Db, user: User, groupId: string, input: NewCall, now = new Date()) {
+  const data = validateNewCall(input, now);
 
   return db.transaction(async (tx) => {
     await requireMember(tx, user, groupId);

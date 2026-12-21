@@ -1842,3 +1842,41 @@ body:has(.marketing) .top {
   text-align: center;
   color: var(--text-2);
 }
+
+/* First-run: in-place hints and the "send it to friends" card. */
+.tip {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 8px 0;
+  padding: 8px 8px 8px 14px;
+  border-radius: 14px;
+  background: var(--lime-soft);
+  color: var(--brand-ink);
+  font-size: 0.9rem;
+}
+
+.tip-text {
+  flex: 1;
+}
+
+button.tip-ok {
+  flex: none;
+  min-height: 44px;
+  padding: 0 14px;
+  background: transparent;
+  color: var(--brand-ink);
+  border: 1.5px solid var(--brand-ink);
+  box-shadow: none;
+  font-size: 0.85rem;
+}
+
+.send-call {
+  background: var(--lime-soft);
+  border-color: var(--brand-ink);
+  color: var(--brand-ink);
+}
+
+.send-call p {
+  margin-top: 0;
+}
