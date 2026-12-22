@@ -9,14 +9,14 @@ type Member = { userId: string; displayName: string };
 type Kind = "yes_no" | "choice" | "member";
 
 /** datetime-local works in the browser's local time; we send UTC ISO strings to the server. */
-function toLocalInput(d: Date) {
+export function toLocalInput(d: Date) {
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
-const toIso = (local: string) => (local ? new Date(local).toISOString() : "");
+export const toIso = (local: string) => (local ? new Date(local).toISOString() : "");
 
 /** Quick deadlines, in the phone's local time. Only ones at least an hour away are offered. */
-function presets(now: Date) {
+export function presets(now: Date) {
   const at = (days: number, h: number) => {
     const d = new Date(now);
     d.setDate(d.getDate() + days);

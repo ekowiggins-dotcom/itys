@@ -5,14 +5,16 @@ import { getDb } from "@/server/db";
 import { myGroups } from "@/server/groups";
 import { GROUP_COLOR_KEYS, GROUP_COLORS, groupColorKey, initials } from "@/lib/faces";
 import { requireUser } from "@/server/session";
+import { FirstCall } from "./FirstCall";
 
 export default async function Groups() {
   const user = await requireUser("/groups");
   const list = await myGroups(await getDb(), user);
+  // No group yet (new, or left them all): start with a call instead of an empty list.
+  if (list.length === 0) return <FirstCall />;
   return (
     <>
       <h1>Your groups</h1>
-      {list.length === 0 && <p className="muted">You&apos;re not in a group yet. Create one, or open an invite link from a friend.</p>}
       {list.map((g) => (
         <Link key={g.id} href={`/groups/${g.id}`} className="card group">
           <span

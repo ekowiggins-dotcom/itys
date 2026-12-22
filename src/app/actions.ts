@@ -20,6 +20,7 @@ import { cookies } from "next/headers";
 import { getDb } from "@/server/db";
 import { AppError } from "@/server/errors";
 import * as groups from "@/server/groups";
+import * as firstCall from "@/server/first-call";
 import {
   appOrigin,
   clearSessionCookie,
@@ -136,6 +137,24 @@ export async function createGroupAction(_: FormState, form: FormData): Promise<F
     return toState(e);
   }
   redirect(`/groups/${id}`);
+}
+
+/** First run: makes the group and its first call together, then opens the group to send the call to friends. */
+export async function firstCallAction(_: FormState, form: FormData): Promise<FormState> {
+  const user = await requireUser("/groups");
+  let dest: string;
+  try {
+    const lockAt = str(form, "lockAt");
+    const { groupId, callId } = await firstCall.startWithFirstCall(await getDb(), user, {
+      groupName: str(form, "groupName"),
+      timeZone: str(form, "timeZone"),
+      call: { text: str(form, "text"), kind: "yes_no", lockAt, eventAt: lockAt },
+    });
+    dest = `/groups/${groupId}?first=${callId}`;
+  } catch (e) {
+    return toState(e);
+  }
+  redirect(dest);
 }
 
 export async function joinGroupAction(_: FormState, form: FormData): Promise<FormState> {
