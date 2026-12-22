@@ -5,7 +5,7 @@
  * - Failures retry with backoff (2, 4, 8, 16 minutes), then give up after MAX_ATTEMPTS.
  * - Anything older than MAX_AGE is expired rather than sent late.
  */
-import { and, eq, inArray, isNull, lt, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
 import type { SendPush } from "./apns";
 import { devices, notifications, outbox, users } from "./db/schema";
 import type { Db } from "./db/types";
@@ -35,17 +35,30 @@ export async function deliverOutbox(db: Db, senders: SendEmail | Senders, now = 
     );
 
   // Claim due rows (queued and due, or sending with an expired lease) in one statement.
-  const claimed = await db.execute<{ id: string }>(sql`
-    UPDATE ${outbox} SET status = 'sending', lease_until = ${new Date(now.getTime() + LEASE_MS)}, attempts = attempts + 1
-    WHERE id IN (
-      SELECT id FROM ${outbox}
-      WHERE (status = 'queued' AND next_try_at <= ${now}) OR (status = 'sending' AND lease_until < ${now})
-      ORDER BY next_try_at
-      LIMIT ${limit}
-      FOR UPDATE SKIP LOCKED
+  // Built with the query builder, not raw SQL: a Date placed straight in a sql`` template works on PGlite (tests)
+  // but the production driver (postgres-js) rejects it, because only column-aware operators encode it.
+  const due = db
+    .select({ id: outbox.id })
+    .from(outbox)
+    .where(
+      or(
+        and(eq(outbox.status, "queued"), lte(outbox.nextTryAt, now)),
+        and(eq(outbox.status, "sending"), lt(outbox.leaseUntil, now)),
+      ),
     )
-    RETURNING id`);
-  const ids = (Array.isArray(claimed) ? claimed : (claimed as { rows: { id: string }[] }).rows).map((r) => r.id);
+    .orderBy(outbox.nextTryAt)
+    .limit(limit)
+    .for("update", { skipLocked: true });
+  const claimed = await db
+    .update(outbox)
+    .set({
+      status: "sending",
+      leaseUntil: new Date(now.getTime() + LEASE_MS),
+      attempts: sql`${outbox.attempts} + 1`,
+    })
+    .where(inArray(outbox.id, due))
+    .returning({ id: outbox.id });
+  const ids = claimed.map((r) => r.id);
   if (ids.length === 0) return { sent: 0, failed: 0, skipped: 0 };
 
   const rows = await db
