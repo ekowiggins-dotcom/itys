@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { GoToAppStore } from "./GoToAppStore";
-import { APP_STORE_URL, appBannerMeta } from "@/lib/app-client";
+import { AD_APP_STORE_URL, appBannerMeta } from "@/lib/app-client";
 
 const COPY = {
   en: {
@@ -34,13 +34,13 @@ export default async function Get({ searchParams }: PageProps<"/get">) {
   const t = COPY[locale];
   return (
     <div lang={locale} className="waitlist">
-      <GoToAppStore href={APP_STORE_URL} />
+      <GoToAppStore href={AD_APP_STORE_URL} />
       {/* eslint-disable-next-line @next/next/no-img-element -- decorative SVG */}
       <img src="/brand/stamp-lime.svg" alt="" className="waitlist-stamp" />
       <h1>{t.title}</h1>
       <p className="mk-lede">{t.lede}</p>
       <p>
-        <a href={APP_STORE_URL}>
+        <a href={AD_APP_STORE_URL}>
           {/* eslint-disable-next-line @next/next/no-img-element -- Apple's badge, as supplied */}
           <img src={`/brand/app-store-badge-${locale}.svg`} alt={t.badge} height={56} />
         </a>
