@@ -18,6 +18,9 @@ export function isAppClient(userAgent: string | null | undefined, appCookie: str
 export const APP_STORE_ID = process.env.APP_STORE_ID || "6831526797";
 export const APP_STORE_URL = `https://apps.apple.com/app/id${APP_STORE_ID}`;
 
+/** The custom product page the ads lead to: the same listing with its own screenshots ("Meta ads" in App Store Connect). */
+export const AD_APP_STORE_URL = `${APP_STORE_URL}?ppid=4d259417-6fd2-45d8-ba8e-1b4c45642a8f`;
+
 /** Safari's "Get the app" banner; with a URL, "Open" in the banner opens that page in the app. */
 export function appBannerMeta(url?: string) {
   return { "apple-itunes-app": url ? `app-id=${APP_STORE_ID}, app-argument=${url}` : `app-id=${APP_STORE_ID}` };
