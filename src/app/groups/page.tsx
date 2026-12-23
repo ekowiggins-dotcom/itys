@@ -4,6 +4,7 @@ import { ActionForm, Submit, TimeZoneInput } from "../ui";
 import { getDb } from "@/server/db";
 import { myGroups } from "@/server/groups";
 import { GROUP_COLOR_KEYS, GROUP_COLORS, groupColorKey, initials } from "@/lib/faces";
+import { newYearSeason } from "@/lib/season";
 import { requireUser } from "@/server/session";
 import { FirstCall } from "./FirstCall";
 
@@ -11,7 +12,7 @@ export default async function Groups() {
   const user = await requireUser("/groups");
   const list = await myGroups(await getDb(), user);
   // No group yet (new, or left them all): start with a call instead of an empty list.
-  if (list.length === 0) return <FirstCall />;
+  if (list.length === 0) return <FirstCall season={newYearSeason(new Date())} />;
   return (
     <>
       <h1>Your groups</h1>

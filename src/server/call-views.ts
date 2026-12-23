@@ -13,6 +13,8 @@ export type CallView = {
   id: string;
   text: string;
   kind: "yes_no" | "choice" | "member";
+  /** The list this call was posted with, if any ("2027"). */
+  list: string | null;
   options: CallOption[];
   author: string;
   subject: string | null;
@@ -152,6 +154,7 @@ export async function callsForMember(db: Db, user: User, groupId: string, now = 
       id: c.id,
       text: c.text,
       kind: c.kind,
+      list: c.list,
       options: c.options.map((o) => (c.kind === "member" ? { key: o.key, label: label(o.key)! } : o)),
       author: label(c.authorId) ?? "Former member",
       subject: label(c.subjectId),

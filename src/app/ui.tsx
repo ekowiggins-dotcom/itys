@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useActionState, useEffect, useState, useSyncExternalStore } from "react";
 import { useFormStatus } from "react-dom";
 import type { FormState } from "./actions";
 import { nativeShare } from "./NativeBridge";
@@ -42,11 +42,14 @@ export function Submit({ children, variant }: { children: React.ReactNode; varia
 
 /** A hidden input holding the browser's time zone, so new groups default to the creator's. */
 export function TimeZoneInput() {
-  const ref = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    if (ref.current) ref.current.value = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
-  }, []);
-  return <input ref={ref} type="hidden" name="timeZone" defaultValue="UTC" />;
+  // Read through React (UTC while rendering on the server): a value written straight into the field was put back
+  // to "UTC" whenever the form around it re-rendered, e.g. while typing.
+  const timeZone = useSyncExternalStore(
+    () => () => {},
+    () => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+    () => "UTC",
+  );
+  return <input type="hidden" name="timeZone" value={timeZone} readOnly />;
 }
 
 export function CopyButton({ text }: { text: string }) {

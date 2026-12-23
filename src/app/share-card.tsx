@@ -356,12 +356,16 @@ export function InviteCard({
   name,
   memberCount,
   color,
+  list,
 }: {
   name: string;
   memberCount: number;
   color: string;
+  /** The group has a list of calls open ("2027"): the card invites to that. */
+  list?: { name: string; count: number } | null;
 }) {
   const shown = Math.min(memberCount, 7);
+  const title = list ? `${clamp(name, 24)}’s ${list.name} predictions` : clamp(name, 36);
   return (
     <Frame
       bg={color}
@@ -376,8 +380,9 @@ export function InviteCard({
             ))}
           </div>
           <div style={{ display: "flex", fontSize: 30, fontWeight: 700 }}>
-            {memberCount} {memberCount === 1 ? "friend is" : "friends are"}{" "}
-            making calls
+            {list
+              ? `${list.count} questions · picks are secret`
+              : `${memberCount} ${memberCount === 1 ? "friend is" : "friends are"} making calls`}
           </div>
         </div>
       }
@@ -398,12 +403,12 @@ export function InviteCard({
           display: "flex",
           fontFamily: DISPLAY,
           fontWeight: 700,
-          fontSize: name.length > 20 ? 88 : 112,
+          fontSize: title.length > 30 ? 72 : title.length > 20 ? 88 : 112,
           lineHeight: 1,
           letterSpacing: -3,
         }}
       >
-        {clamp(name, 36)}
+        {title}
       </div>
     </Frame>
   );

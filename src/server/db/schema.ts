@@ -146,6 +146,8 @@ export const calls = pgTable(
     /** Why a call ended void: the settler said so, a vote, or nobody settled in time. */
     voidReason: text("void_reason"),
     settledAt: ts("settled_at"),
+    /** Set on calls posted together as a list: the list's name ("2027" for the New Year list). */
+    list: text("list"),
     /** When the "picks close soon" reminder went out (or was skipped). */
     remindedAt: ts("reminded_at"),
     /**

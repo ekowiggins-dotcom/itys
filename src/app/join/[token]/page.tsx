@@ -13,7 +13,7 @@ import { appBannerMeta } from "@/lib/app-client";
 export async function generateMetadata({ params }: PageProps<"/join/[token]">): Promise<Metadata> {
   const { token } = await params;
   return {
-    title: "You're invited to Who’ll",
+    title: "You’re invited to Who’ll",
     description: "Join your friends' group and make your calls. Free points, no money, just bragging rights.",
     robots: { index: false },
     // Safari's app banner: "Open" takes this invite into the app.
@@ -42,12 +42,30 @@ export default async function Join({ params }: PageProps<"/join/[token]">) {
   if (preview.alreadyMember) redirect(`/groups/${preview.groupId}`);
 
   const here = `/join/${token}`;
+  const list = preview.list;
+  // Dates as whoever started the list sees them (the group's time zone).
+  const pickBy = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: list?.timeZone ?? "UTC" });
   return (
     <>
-      <h1>Join {preview.name}?</h1>
-      <p className="muted">
-        {preview.memberCount} {preview.memberCount === 1 ? "person is" : "people are"} in this group.
-      </p>
+      {list ? (
+        <>
+          <h1>
+            {list.by ? `${list.by} invited you to ` : "You’re invited to "}
+            {preview.name}’s {list.name} predictions
+          </h1>
+          <p className="muted">
+            {list.questions.length} {list.questions.length === 1 ? "question" : "questions"}. Everyone picks one of the group, in secret. Then you find out
+            who was right.
+          </p>
+        </>
+      ) : (
+        <>
+          <h1>Join {preview.name}?</h1>
+          <p className="muted">
+            {preview.memberCount} {preview.memberCount === 1 ? "person is" : "people are"} in this group.
+          </p>
+        </>
+      )}
       {preview.full ? (
         <p className="error">This group is full.</p>
       ) : preview.needsPro ? (
@@ -71,9 +89,19 @@ export default async function Join({ params }: PageProps<"/join/[token]">) {
             <input type="hidden" name="token" value={token} />
             <label htmlFor="displayName">Your name in this group</label>
             <input id="displayName" type="text" name="displayName" defaultValue={user.name} required maxLength={30} />
-            <Submit>Join group</Submit>
+            <Submit>{list ? "Join and make my picks" : "Join group"}</Submit>
           </ActionForm>
         </div>
+      )}
+      {list && (
+        <ul className="invite-list">
+          {list.questions.map((q) => (
+            <li key={q.text} className="card">
+              <span className="chip">Pick by {pickBy.format(q.lockAt)}</span>
+              <strong className="display">{q.text}</strong>
+            </li>
+          ))}
+        </ul>
       )}
     </>
   );

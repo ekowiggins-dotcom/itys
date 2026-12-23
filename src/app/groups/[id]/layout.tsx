@@ -3,6 +3,7 @@ import { Faces } from "../../components/Avatar";
 import { GroupChrome } from "./GroupChrome";
 import { loadCalls, loadGroup } from "./data";
 import { GROUP_COLORS } from "@/lib/faces";
+import { newYearSeason } from "@/lib/season";
 import { countdown } from "@/lib/when";
 
 /** Every group screen: the group header on top, the tab bar and "+ New" at the bottom. */
@@ -47,6 +48,7 @@ export default async function GroupLayout({ children, params }: LayoutProps<"/gr
         members={group.members.map((m) => ({ userId: m.userId, displayName: m.displayName }))}
         faces={group.faces}
         turnCount={turn}
+        season={newYearSeason(new Date())}
         paused={group.plan.frozen ? (group.plan.payerIsMe ? "you renew" : `${group.plan.payerName ?? "the admin"} renews`) : null}
       />
     </div>

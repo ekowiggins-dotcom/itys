@@ -85,6 +85,7 @@ describe("visibility", () => {
       color: expect.stringMatching(/^#[0-9A-F]{6}$/),
       memberCount: 1,
       full: false,
+      list: null,
       needsPro: false,
       alreadyMember: false,
     });

@@ -4,6 +4,7 @@ import { useActionState, useEffect, useState } from "react";
 import { createCallAction } from "../../actions";
 import { Submit } from "../../ui";
 import { Avatar } from "../../components/Avatar";
+import { newYearSeason, newYearsEve } from "@/lib/season";
 
 type Member = { userId: string; displayName: string };
 type Kind = "yes_no" | "choice" | "member";
@@ -24,10 +25,14 @@ export function presets(now: Date) {
     return d;
   };
   const saturday = (6 - now.getDay() + 7) % 7 || 7;
+  // On New Year's Eve itself, "Tonight" is the same thing.
+  const season = newYearSeason(now);
+  const isEve = now.getMonth() === 11 && now.getDate() === 31;
   const list = [
     { label: "Tonight", date: at(0, 21) },
     { label: "Tomorrow", date: at(1, 12) },
     { label: "Weekend", date: at(saturday, 12) },
+    ...(season?.before && !isEve ? [{ label: "New Year’s Eve", date: newYearsEve(season.year) }] : []),
     { label: "In a week", date: at(7, 12) },
   ];
   return list.filter((p) => p.date.getTime() - now.getTime() >= 3_600_000);
