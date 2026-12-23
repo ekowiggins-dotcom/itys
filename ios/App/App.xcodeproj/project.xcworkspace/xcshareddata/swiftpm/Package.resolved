@@ -1,0 +1,24 @@
+{
+  "originHash" : "02831663d3b7deae684f146b22a651d6341377f3be2a18c26a8fe3810a6315b7",
+  "pins" : [
+    {
+      "identity" : "capacitor-swift-pm",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/ionic-team/capacitor-swift-pm.git",
+      "state" : {
+        "revision" : "b945758eaf3f034cea377e3138a60611cb40a88b",
+        "version" : "8.6.2"
+      }
+    },
+    {
+      "identity" : "facebook-ios-sdk",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/facebook/facebook-ios-sdk",
+      "state" : {
+        "revision" : "204602c3512e1e96876f955868010e598af542eb",
+        "version" : "19.1.0"
+      }
+    }
+  ],
+  "version" : 3
+}

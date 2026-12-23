@@ -70,3 +70,17 @@ It needs the `APPLE_TEAM_ID`, `ASC_KEY_ID`, `ASC_ISSUER_ID` and `ASC_KEY_P8` sec
 - App Store Connect requires a recent Xcode/iOS SDK. CI currently builds with the runner's default Xcode (16.4 on `macos-15`). Before uploading to TestFlight, build with the newest Xcode (for example on a `macos-26` runner).
 - Set `aps-environment` to `production` in `ios/App/App/App.entitlements` for App Store builds (Xcode does this automatically when archiving with a distribution profile).
 - The App Store questionnaire: points are free, can't be bought or cashed out, and there are no prizes. See the product rules in `AGENTS.md`.
+
+## Meta install measurement
+
+The app carries Meta's SDK (core only, linked by `scripts/ios-setup.mjs`) so ad campaigns can optimise for installs.
+`ios/App/App/MetaInstalls.swift` starts it at launch; it reports installs and app opens and nothing else.
+The advertising identifier is never collected and the app shows no tracking prompt.
+
+- It is off unless the build has both repository **variables** `META_APP_ID` and `META_CLIENT_TOKEN`
+  (Meta for Developers → the app → Settings: App ID under Basic, Client token under Advanced). Both ship inside the
+  app, so they are not secrets.
+- In Meta, the app needs the iOS platform added with bundle id `app.wholl.ios` and the App Store id.
+- App Store Connect → App Privacy must list what Meta receives before a build with the variables is submitted,
+  and `/privacy` describes it (the "Meta" entry).
+- To check a build: Meta Events Manager → the app → Test events, then open the app.

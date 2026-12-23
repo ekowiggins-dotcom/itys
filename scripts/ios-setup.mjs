@@ -24,7 +24,7 @@ if (!app) throw new Error("App target not found. Run `npx cap add ios` first.");
 const appGroupKey = proj.findPBXGroupKey({ name: "App" }) || proj.findPBXGroupKey({ path: "App" });
 
 // 1. The app's own Swift files and entitlements.
-for (const f of ["AppViewController.swift", "WidgetBridgePlugin.swift", "AppleSignInPlugin.swift", "SubscriptionsPlugin.swift"]) {
+for (const f of ["AppViewController.swift", "WidgetBridgePlugin.swift", "AppleSignInPlugin.swift", "SubscriptionsPlugin.swift", "MetaInstalls.swift"]) {
   if (!hasFile(f)) proj.addSourceFile(f, { target: app[0] }, appGroupKey);
 }
 if (!hasFile("App.entitlements")) proj.addFile("App.entitlements", appGroupKey);
@@ -73,6 +73,32 @@ objects.PBXTargetDependency ??= {};
 objects.PBXContainerItemProxy ??= {};
 if (!(objects.PBXNativeTarget[app[0]].dependencies || []).length) proj.addTargetDependency(app[0], [widget[0]]);
 
+// Meta's SDK (core only), so ad campaigns can count installs. See ios/App/App/MetaInstalls.swift.
+// Capacitor owns CapApp-SPM/Package.swift, so the package is linked to the app target here instead.
+{
+  // Fixed ids (24 hex characters, like Xcode's own), so running this again changes nothing.
+  const [pkg, dep, build] = ["5A0000000000000000E7A001", "5A0000000000000000E7A002", "5A0000000000000000E7A003"];
+  objects.XCRemoteSwiftPackageReference ??= {};
+  if (!objects.XCRemoteSwiftPackageReference[pkg]) {
+    const pkgName = 'XCRemoteSwiftPackageReference "facebook-ios-sdk"';
+    objects.XCRemoteSwiftPackageReference[pkg] = {
+      isa: "XCRemoteSwiftPackageReference",
+      repositoryURL: '"https://github.com/facebook/facebook-ios-sdk"',
+      requirement: { kind: "exactVersion", version: "19.1.0" },
+    };
+    objects.XCRemoteSwiftPackageReference[`${pkg}_comment`] = pkgName;
+    objects.XCSwiftPackageProductDependency[dep] = { isa: "XCSwiftPackageProductDependency", package: pkg, package_comment: pkgName, productName: "FacebookCore" };
+    objects.XCSwiftPackageProductDependency[`${dep}_comment`] = "FacebookCore";
+    objects.PBXBuildFile[build] = { isa: "PBXBuildFile", productRef: dep, productRef_comment: "FacebookCore" };
+    objects.PBXBuildFile[`${build}_comment`] = "FacebookCore in Frameworks";
+    const target = objects.PBXNativeTarget[app[0]];
+    const phase = target.buildPhases.map((b) => objects.PBXFrameworksBuildPhase[b.value]).find(Boolean);
+    phase.files.push({ value: build, comment: "FacebookCore in Frameworks" });
+    target.packageProductDependencies.push({ value: dep, comment: "FacebookCore" });
+    proj.getFirstProject().firstProject.packageReferences.push({ value: pkg, comment: pkgName });
+  }
+}
+
 // 3. Build settings. WHOLL_* settings feed the entitlements and Info.plist files.
 const configs = (key) =>
   objects.XCConfigurationList[objects.PBXNativeTarget[key].buildConfigurationList].buildConfigurations.map(
@@ -84,6 +110,9 @@ for (const c of configs(app[0])) {
     PRODUCT_BUNDLE_IDENTIFIER: bundle,
     WHOLL_APP_GROUP: `"${appGroup}"`,
     WHOLL_LINK_DOMAIN: `"${domain}"`,
+    // Meta app id and client token (both are public values that ship inside the app). Empty: the SDK stays off.
+    WHOLL_META_APP_ID: `"${process.env.META_APP_ID || ""}"`,
+    WHOLL_META_CLIENT_TOKEN: `"${process.env.META_CLIENT_TOKEN || ""}"`,
   });
 }
 const appSettings = configs(app[0])[0].buildSettings;

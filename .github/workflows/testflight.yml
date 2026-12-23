@@ -69,6 +69,9 @@ jobs:
         env:
           APP_ORIGIN: ${{ steps.cfg.outputs.origin || 'https://wholl.example' }}
           IOS_BUNDLE_ID: ${{ env.BUNDLE_ID }}
+          # Optional repository variables. Without them the build carries Meta's SDK switched off.
+          META_APP_ID: ${{ vars.META_APP_ID }}
+          META_CLIENT_TOKEN: ${{ vars.META_CLIENT_TOKEN }}
         run: |
           npx cap sync ios
           node scripts/ios-setup.mjs
