@@ -67,7 +67,7 @@ It needs the `APPLE_TEAM_ID`, `ASC_KEY_ID`, `ASC_ISSUER_ID` and `ASC_KEY_P8` sec
 
 ## Other release notes
 
-- App Store Connect requires a recent Xcode/iOS SDK. CI currently builds with the runner's default Xcode (16.4 on `macos-15`). Before uploading to TestFlight, build with the newest Xcode (for example on a `macos-26` runner).
+- App Store Connect requires a recent Xcode/iOS SDK. Both workflows build with Xcode 26 on a `macos-26` runner.
 - Set `aps-environment` to `production` in `ios/App/App/App.entitlements` for App Store builds (Xcode does this automatically when archiving with a distribution profile).
 - The App Store questionnaire: points are free, can't be bought or cashed out, and there are no prizes. See the product rules in `AGENTS.md`.
 
