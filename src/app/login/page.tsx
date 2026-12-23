@@ -2,6 +2,8 @@ import { reviewLoginAction } from "../actions";
 import { GetTheApp } from "../components/GetTheApp";
 import { ActionForm, Submit } from "../ui";
 import { AppleButton } from "./AppleButton";
+import { NewYearBanner } from "../components/NewYearBanner";
+import { newYearSeason } from "@/lib/season";
 import { isAppRequest, safeNext } from "@/server/session";
 import { reviewConfig } from "@/server/review";
 import { LegalFooter } from "../(legal)/LegalFooter";
@@ -36,8 +38,10 @@ export default async function Login({ searchParams }: PageProps<"/login">) {
       </>
     );
   }
+  const season = newYearSeason(new Date());
   return (
     <>
+      {season && <NewYearBanner season={season} />}
       <h1>Sign in</h1>
       <p className="muted">One tap with your Apple ID. No password, no new account to remember.</p>
       <AppleButton next={next} />

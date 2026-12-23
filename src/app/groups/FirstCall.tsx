@@ -2,7 +2,10 @@
 
 import { useActionState, useState } from "react";
 import { firstCallAction } from "../actions";
+import { NewYearBanner } from "../components/NewYearBanner";
 import { Submit, TimeZoneInput } from "../ui";
+import { CallListForm } from "./CallListForm";
+import { newYearList, type NewYearSeason } from "@/lib/season";
 import { presets, toIso, toLocalInput } from "./[id]/NewCallForm";
 
 /** Yes/no calls that work before anyone else has joined. */
@@ -17,8 +20,11 @@ const STARTERS = [
  * What someone with no group sees first: make a call. The group is made for it in the same step, then they
  * send the call to friends. The copy teaches the game as they go, so there's no separate tour.
  */
-export function FirstCall() {
+export function FirstCall({ season }: { season: NewYearSeason | null }) {
   const [state, action] = useActionState(firstCallAction, undefined);
+  // In the New Year edition the list comes first; one call of your own is a tap away.
+  const [single, setSingle] = useState(false);
+  const [hasList] = useState(() => !!season && newYearList(season, new Date()).length >= 2);
   const [text, setText] = useState("");
   const [quick] = useState(() => presets(new Date()));
   const [lockLocal, setLockLocal] = useState(() => {
@@ -26,8 +32,25 @@ export function FirstCall() {
     return first ? toLocalInput(first.date) : "";
   });
 
+  if (season && hasList && !single) {
+    return (
+      <>
+        <h1 className="call-list-h1">
+          Call <span>{season.year}</span> before it happens
+        </h1>
+        <CallListForm season={season} />
+        <p className="small call-list-else">
+          <button type="button" className="link" onClick={() => setSingle(true)}>
+            Make one call of my own instead
+          </button>
+        </p>
+      </>
+    );
+  }
+
   return (
     <>
+      {season && <NewYearBanner season={season} />}
       <h1>Make your first call</h1>
       <p className="muted">
         Ask something about your friends or your plans. Everyone picks in secret, and whoever called it gets the points.

@@ -1,9 +1,9 @@
-import { and, asc, count, eq, isNull, ne, sql } from "drizzle-orm";
+import { and, asc, count, eq, gt, isNotNull, isNull, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { User } from "./auth";
 import { nameSchema } from "./auth";
 import { randomToken } from "./crypto";
-import { groups, members } from "./db/schema";
+import { calls, groups, members } from "./db/schema";
 import type { Db, Tx } from "./db/types";
 import { AppError, notFound } from "./errors";
 import { emit, groupMemberIds } from "./notify";
@@ -129,7 +129,8 @@ export async function groupForMember(db: Db, user: User, groupId: string, now = 
 }
 
 /**
- * What someone holding an invite link may see before joining: the group's name and size only.
+ * What someone holding an invite link may see before joining: the group's name and size. If the group has a list
+ * of calls open (the New Year list), also who started it and its questions, so the invite says what they're joining.
  * Rate-limited per IP so invite tokens can't be brute-forced.
  */
 export async function invitePreview(db: Db, token: string, ip: string, user: User | null, now = new Date()) {
@@ -151,7 +152,22 @@ export async function invitePreview(db: Db, token: string, ip: string, user: Use
   const color = GROUP_COLORS[groupColorKey(group.color, group.id)];
   // Past its free size without Pro (or paused): nobody new can join until whoever made the group subscribes.
   const needsPro = n < MAX_MEMBERS && !(await groupPlan(db, group.id, now)).canAddMember;
-  return { groupId: group.id, name: group.name, color, memberCount: n, full: n >= MAX_MEMBERS, needsPro, alreadyMember };
+  const listCalls = await db
+    .select({ text: calls.text, lockAt: calls.lockAt, list: calls.list, authorId: calls.authorId })
+    .from(calls)
+    .where(and(eq(calls.groupId, group.id), isNotNull(calls.list), eq(calls.status, "active"), eq(calls.moderation, "visible"), gt(calls.lockAt, now)))
+    .orderBy(asc(calls.lockAt), asc(calls.createdAt));
+  let list: { name: string; by: string | null; timeZone: string; questions: { text: string; lockAt: Date }[] } | null = null;
+  if (listCalls.length > 0) {
+    const [author] = listCalls[0].authorId
+      ? await db
+          .select({ displayName: members.displayName })
+          .from(members)
+          .where(and(eq(members.groupId, group.id), eq(members.userId, listCalls[0].authorId), isNull(members.leftAt)))
+      : [];
+    list = { name: listCalls[0].list!, by: author?.displayName ?? null, timeZone: group.timeZone, questions: listCalls.map((c) => ({ text: c.text, lockAt: c.lockAt })) };
+  }
+  return { groupId: group.id, name: group.name, color, memberCount: n, full: n >= MAX_MEMBERS, needsPro, alreadyMember, list };
 }
 
 export async function joinGroup(
@@ -213,6 +229,21 @@ export async function addMember(tx: Tx, groupId: string, user: User, displayName
   } else {
     await tx.insert(members).values({ groupId, userId: user.id, displayName, role: "member", joinedAt: now });
   }
+  // "Who'll…?" calls that are still open get the newcomer as an answer too (except calls about them), so a call
+  // made before friends joined grows with the group. Closed calls keep the answers people picked from.
+  await tx
+    .update(calls)
+    .set({ options: sql`${calls.options} || ${JSON.stringify([{ key: user.id, label: "" }])}::jsonb` })
+    .where(
+      and(
+        eq(calls.groupId, groupId),
+        eq(calls.kind, "member"),
+        eq(calls.status, "active"),
+        gt(calls.lockAt, now),
+        sql`${calls.subjectId} IS DISTINCT FROM ${user.id}`,
+        sql`NOT ${calls.options} @> ${JSON.stringify([{ key: user.id }])}::jsonb`,
+      ),
+    );
   const others = await groupMemberIds(tx, groupId, [user.id]);
   await emit(tx, { type: "member_joined", groupId, actorId: user.id, userIds: others, now });
 }

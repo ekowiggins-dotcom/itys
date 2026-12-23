@@ -16,7 +16,8 @@ import { callVisibility, isLocked } from "./visibility";
 /** Picks must stay open for at least this long after a call is made, so friends have time to see it. */
 export const MIN_LOCK_LEAD_MS = 60 * 60_000;
 export const MAX_LOCK_AHEAD_MS = 90 * 86400_000;
-export const MAX_EVENT_AFTER_LOCK_MS = 90 * 86400_000;
+/** Long enough for "by the end of the year", made in early January. */
+export const MAX_EVENT_AFTER_LOCK_MS = 366 * 86400_000;
 
 const YES_NO: CallOption[] = [
   { key: "yes", label: "Yes" },
@@ -50,7 +51,7 @@ export function validateNewCall(input: NewCall, now = new Date()) {
     throw new AppError("invalid", "Picks can close at most 90 days from now.");
   }
   if (data.eventAt.getTime() > data.lockAt.getTime() + MAX_EVENT_AFTER_LOCK_MS) {
-    throw new AppError("invalid", "The result should be known within 90 days of picks closing.");
+    throw new AppError("invalid", "The result should be known within a year of picks closing.");
   }
   return data;
 }
@@ -58,8 +59,21 @@ export function validateNewCall(input: NewCall, now = new Date()) {
 /** Creates a call. Returns its id. */
 export async function createCall(db: Db, user: User, groupId: string, input: NewCall, now = new Date()) {
   const data = validateNewCall(input, now);
+  return db.transaction((tx) => insertCall(tx, user, groupId, data, now));
+}
 
-  return db.transaction(async (tx) => {
+export type InsertCallOptions = {
+  /** A "who" call may start with fewer than two people to choose from: friends are added as they join. */
+  fewOptions?: boolean;
+  /** Don't notify the group (a list of calls announces itself once, not once per call). */
+  quiet?: boolean;
+  /** The list this call is posted with (call-lists.ts). */
+  list?: string;
+};
+
+/** Saves an already validated call inside the caller's transaction. Returns its id. */
+export async function insertCall(tx: Tx, user: User, groupId: string, data: ReturnType<typeof validateNewCall>, now: Date, opts: InsertCallOptions = {}) {
+  {
     await requireMember(tx, user, groupId);
     // A group past its free size whose payer's Pro has ended is paused: no new calls until they renew.
     await assertNotFrozen(tx, user, groupId, now);
@@ -82,7 +96,7 @@ export async function createCall(db: Db, user: User, groupId: string, input: New
     else if (data.kind === "member") {
       // "Who will…?": every current member except the subject. Names are looked up when shown.
       options = active.filter((m) => m.userId !== data.subjectId).map((m) => ({ key: m.userId, label: "" }));
-      if (options.length < 2) throw new AppError("invalid", "A 'who' call needs at least two people to choose from.");
+      if (options.length < 2 && !opts.fewOptions) throw new AppError("invalid", "A 'who' call needs at least two people to choose from.");
     } else {
       const labels = (data.options ?? []).filter((o) => o.length > 0);
       const unique = new Set(labels.map((l) => l.toLowerCase()));
@@ -105,19 +119,20 @@ export async function createCall(db: Db, user: User, groupId: string, input: New
         options,
         lockAt: data.lockAt,
         eventAt: data.eventAt,
+        list: opts.list ?? null,
         remindedAt: skipReminder ? now : null,
         // First job: the "picks close soon" reminder, or lock if there's none.
         nextActionAt: skipReminder ? data.lockAt : new Date(data.lockAt.getTime() - REMINDER_BEFORE_LOCK_MS),
         createdAt: now,
       })
       .returning({ id: calls.id });
-    const others = await groupMemberIds(tx, groupId, [user.id, data.subjectId]);
+    const others = opts.quiet ? [] : await groupMemberIds(tx, groupId, [user.id, data.subjectId]);
     await emit(tx, { type: "call_created", groupId, callId: call.id, actorId: user.id, userIds: others, now });
     if (data.subjectId) {
       await emit(tx, { type: "about_you", groupId, callId: call.id, actorId: user.id, userIds: [data.subjectId], now });
     }
     return call.id;
-  });
+  }
 }
 
 /** Loads a call the user can act on, locked for update. Non-members get "not found". */

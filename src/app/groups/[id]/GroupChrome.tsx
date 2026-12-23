@@ -2,11 +2,14 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Sheet } from "../../components/Sheet";
 import { Toast } from "../../components/Toast";
 import { NewCallForm } from "./NewCallForm";
+import { NEW_LIST_EVENT } from "./NewYearCard";
+import { CallListForm } from "../CallListForm";
 import { haptic } from "../../NativeBridge";
+import type { NewYearSeason } from "@/lib/season";
 
 const icons = {
   calls: (
@@ -46,19 +49,27 @@ export function GroupChrome({
   members,
   faces,
   turnCount,
+  season,
   paused,
 }: {
   groupId: string;
   members: { userId: string; displayName: string }[];
   faces: Record<string, string>;
   turnCount: number;
+  season: NewYearSeason | null;
   /** Set when the group is paused (its creator's Who'll Pro ended): "Ada renews" / "you renew". */
   paused: string | null;
 }) {
   const path = usePathname();
   const [open, setOpen] = useState(false);
+  const [listOpen, setListOpen] = useState(false);
   const [toast, setToast] = useState<string>();
   const base = `/groups/${groupId}`;
+  useEffect(() => {
+    const show = () => setListOpen(true);
+    window.addEventListener(NEW_LIST_EVENT, show);
+    return () => window.removeEventListener(NEW_LIST_EVENT, show);
+  }, []);
   const tabs = [
     { href: base, label: "Calls", icon: "calls" as const, active: path === base, badge: turnCount },
     { href: `${base}/ranking`, label: "Ranking", icon: "ranking" as const, active: path.startsWith(`${base}/ranking`) },
@@ -66,6 +77,7 @@ export function GroupChrome({
   ];
   const done = useCallback((message: string) => {
     setOpen(false);
+    setListOpen(false);
     setToast(message);
     void haptic("success");
   }, []);
@@ -95,6 +107,11 @@ export function GroupChrome({
           <NewCallForm groupId={groupId} members={members} faces={faces} onDone={done} />
         )}
       </Sheet>
+      {season && !paused && (
+        <Sheet title={`Our ${season.year} list`} open={listOpen} onClose={() => setListOpen(false)}>
+          <CallListForm season={season} groupId={groupId} onDone={done} />
+        </Sheet>
+      )}
       <Toast message={toast} />
       <nav className="tabbar" aria-label="Group sections">
         {tabs.map((t) => (

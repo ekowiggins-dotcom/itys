@@ -15,6 +15,10 @@ test("a newcomer makes a first call, sends it, and picks", async ({ browser }, i
   await page.getByLabel("Name").fill("Deniz");
   await page.getByRole("button", { name: "Continue" }).click();
 
+  // During the New Year edition the list comes first; a single call is one tap away.
+  const single = page.getByRole("button", { name: "Make one call of my own instead" });
+  await expect(page.getByRole("heading", { name: "Make your first call" }).or(single)).toBeVisible();
+  if (await single.isVisible()) await single.click();
   await expect(page.getByRole("heading", { name: "Make your first call" })).toBeVisible();
   await audit(page, info, "first-call", 390);
   await page.getByRole("button", { name: "Will someone cancel on Saturday?" }).click();

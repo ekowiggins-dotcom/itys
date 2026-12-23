@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { LegalFooter } from "./(legal)/LegalFooter";
 import { WebOnly } from "./components/WebOnly";
 import { currentUser, isAppRequest } from "@/server/session";
+import { newYearSeason } from "@/lib/season";
 import { appBannerMeta, APP_STORE_URL } from "@/lib/app-client";
 import { FREE_MEMBERS, MAX_WITH_PRO, proLimitsOn } from "@/server/subscriptions";
 
@@ -95,12 +96,13 @@ export default async function Home() {
   if (await currentUser()) redirect("/groups");
   // In the app, signed-out people go straight to sign-in.
   if (await isAppRequest()) redirect("/login");
+  const season = newYearSeason(new Date());
   return (
     <div className="marketing">
       <section className="mk-hero">
         <div className="mk-hero-copy">
           <p className="mk-eyebrow">For friend groups, flatmates and families</p>
-          <h1 className="mk-title">Call it before it happens.</h1>
+          <h1 className="mk-title">Call {season ? season.year : "it"} before it happens.</h1>
           <p className="mk-lede">
             Friendly predictions about your group’s plans and life. Make a call, everyone picks, and points go to whoever
             saw it coming. No money, no prizes, just bragging rights.

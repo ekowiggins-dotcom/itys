@@ -2,7 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { ZodError } from "zod";
+import { z, ZodError } from "zod";
 import * as auth from "@/server/auth";
 import * as calls from "@/server/calls";
 import * as lifecycle from "@/server/lifecycle";
@@ -21,6 +21,7 @@ import { getDb } from "@/server/db";
 import { AppError } from "@/server/errors";
 import * as groups from "@/server/groups";
 import * as firstCall from "@/server/first-call";
+import * as callLists from "@/server/call-lists";
 import {
   appOrigin,
   clearSessionCookie,
@@ -151,6 +152,40 @@ export async function firstCallAction(_: FormState, form: FormData): Promise<For
       call: { text: str(form, "text"), kind: "yes_no", lockAt, eventAt: lockAt },
     });
     dest = `/groups/${groupId}?first=${callId}`;
+  } catch (e) {
+    return toState(e);
+  }
+  redirect(dest);
+}
+
+/**
+ * Posts the New Year list: in a group you're in, or (first run, no groupId) in a new group made for it.
+ * `items` is JSON: [{ text, lockAt, eventAt }], every one answered by picking a friend.
+ */
+export async function callListAction(_: FormState, form: FormData): Promise<FormState> {
+  const groupId = str(form, "groupId");
+  const user = await requireUser(groupId ? `/groups/${groupId}` : "/groups");
+  let dest: string;
+  try {
+    let raw: unknown;
+    try {
+      raw = JSON.parse(str(form, "items"));
+    } catch {
+      raw = null;
+    }
+    const items = z
+      .array(z.object({ text: z.string(), lockAt: z.string(), eventAt: z.string() }))
+      .parse(raw)
+      .map((i) => ({ ...i, kind: "member" as const }));
+    const db = await getDb();
+    if (groupId) {
+      await callLists.postCallList(db, user, groupId, items, undefined, str(form, "list") || undefined);
+      revalidatePath(`/groups/${groupId}`, "layout");
+      return { ok: "List posted." };
+    }
+    const made = await callLists.startWithCallList(db, user, { groupName: str(form, "groupName"), timeZone: str(form, "timeZone"), items, list: str(form, "list") || undefined });
+    // The group opens ready to send: straight to WhatsApp, or the phone's share sheet.
+    dest = `/groups/${made.groupId}?list=${str(form, "via") === "share" ? "share" : "whatsapp"}`;
   } catch (e) {
     return toState(e);
   }

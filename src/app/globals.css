@@ -1070,6 +1070,59 @@ dialog.sheet h2 {
   font-weight: 700;
 }
 
+/* The New Year edition (src/lib/season.ts): the same dark card in both themes. */
+.new-year {
+  position: relative;
+  overflow: hidden;
+  margin: var(--s4) 0;
+  padding: var(--s5) var(--s4);
+  border: 1.5px solid var(--edge);
+  border-radius: var(--r-lg);
+  background: var(--brand-ink);
+  color: #ffffff;
+}
+
+.new-year p {
+  position: relative;
+  margin: 0;
+}
+
+.new-year .new-year-title {
+  max-width: 9ch;
+  font: 700 var(--fs-2xl) / 1.02 var(--font-display);
+  letter-spacing: -0.03em;
+}
+
+.new-year-title span {
+  color: var(--lime);
+}
+
+.new-year .new-year-text {
+  max-width: 34ch;
+  margin-top: var(--s3);
+}
+
+.new-year-sparks {
+  position: absolute;
+  top: -14px;
+  right: -14px;
+  width: 148px;
+}
+
+.new-year .new-year-go {
+  margin-top: var(--s4);
+  border-color: var(--lime);
+  background: var(--lime);
+  color: var(--brand-ink);
+  box-shadow: none;
+}
+
+button.pill[aria-pressed="true"] {
+  border: 2px solid var(--edge);
+  background: var(--lime-soft);
+  color: var(--brand-ink);
+}
+
 .label {
   font-weight: 700;
   font-size: var(--fs-sm);
@@ -1879,4 +1932,211 @@ button.tip-ok {
 
 .send-call p {
   margin-top: 0;
+}
+
+/* The New Year list (CallListForm): tick questions step by step, "Add your own" always above Next. */
+.call-list-h1 span {
+  padding: 0 6px;
+  border-radius: 8px;
+  background: var(--lime);
+  color: var(--brand-ink);
+}
+
+.call-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+}
+
+.call-list p,
+.call-list h2,
+.call-list h3 {
+  margin: 0;
+}
+
+.call-list-steps {
+  display: flex;
+  gap: 6px;
+  margin-bottom: var(--s2);
+}
+
+.call-list-steps i {
+  flex: 1;
+  height: 5px;
+  border-radius: 9px;
+  background: var(--line-2);
+}
+
+.call-list-steps i.on {
+  background: var(--text);
+}
+
+.call-list .call-list-back {
+  align-self: flex-start;
+}
+
+.call-list-title {
+  font: 700 var(--fs-xl) / 1.1 var(--font-display);
+  letter-spacing: -0.02em;
+}
+
+.call-list-stage-title {
+  margin-top: var(--s4) !important;
+  font: 700 var(--fs-lg) / 1.2 var(--font-display);
+}
+
+.call-list-stage {
+  gap: var(--s2);
+  margin-top: var(--s2);
+}
+
+button.call-list-q {
+  justify-content: flex-start;
+  gap: var(--s3);
+  width: 100%;
+  min-height: 56px;
+  padding: var(--s2) var(--s3);
+  border: 1.5px solid var(--line-2);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: none;
+  font: 700 var(--fs-md) / 1.25 var(--font-body);
+  text-align: left;
+}
+
+.call-list-q .tick {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 2px solid var(--line-2);
+  border-radius: 999px;
+  color: transparent;
+}
+
+button.call-list-q[aria-pressed="true"] {
+  border: 2px solid var(--edge);
+  background: var(--lime-soft);
+  color: var(--brand-ink);
+  box-shadow: 0 3px 0 var(--edge);
+}
+
+.call-list-q[aria-pressed="true"] .tick {
+  border-color: var(--brand-ink);
+  background: var(--brand-ink);
+  color: var(--lime);
+}
+
+.call-list-summary {
+  margin-top: var(--s3);
+}
+
+.call-list-summary p + p {
+  margin-top: var(--s3);
+}
+
+.call-list-summary strong,
+.call-list-summary span {
+  display: block;
+}
+
+.call-list-summary strong {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+.call-list-foot {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  margin-top: var(--s3);
+  padding: var(--s3) 0 var(--s3);
+  background: var(--list-bg, var(--bg));
+  border-top: 1.5px solid var(--line-2);
+}
+
+.sheet .call-list-foot {
+  --list-bg: var(--surface);
+}
+
+button.call-list-own {
+  width: 100%;
+  min-height: 52px;
+  border: 2px dashed var(--text);
+  border-radius: var(--r-md);
+  background: transparent;
+  color: var(--text);
+  box-shadow: none;
+}
+
+.call-list-add {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  margin: 0;
+}
+
+.call-list-add .segmented {
+  margin: 0;
+}
+
+.call-list-add .row > button {
+  flex: 1;
+}
+
+.call-list-count {
+  text-align: center;
+}
+
+.call-list-foot > button {
+  width: 100%;
+}
+
+.call-list-foot > button.link,
+.call-list-else {
+  align-self: center;
+  width: auto;
+  text-align: center;
+}
+
+/* WhatsApp's own green, with our ink edge. */
+button.whatsapp,
+.btn.whatsapp {
+  background: #25d366;
+  color: #10261a;
+}
+
+/* The invite page of a group with the New Year list: its questions, under the join button. */
+.invite-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  margin: var(--s4) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.invite-list .card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s2);
+  margin: 0;
+}
+
+.invite-list strong {
+  font-size: var(--fs-lg);
+}
+
+.send-call .link {
+  color: var(--brand-ink);
+}
+
+.send-call .btn {
+  width: 100%;
 }
