@@ -10,10 +10,16 @@ jobs:
   build:
     # Builds the app and its widget for the simulator, unsigned: checks the native code compiles without
     # needing a Mac or Apple certificates. Signing and TestFlight come later (see docs/IOS.md).
-    runs-on: macos-15
+    # Same Mac and Xcode as the TestFlight workflow: Meta's SDK needs the newer Swift compiler.
+    runs-on: macos-26
     env:
       APP_ORIGIN: https://wholl.example
     steps:
+      - name: Use Xcode 26
+        run: |
+          X=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
+          if [ -z "$X" ]; then echo "::error::No Xcode 26 on this runner"; ls -d /Applications/Xcode*.app; exit 1; fi
+          sudo xcode-select -s "$X/Contents/Developer"
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:

@@ -12,7 +12,7 @@ export default function Privacy() {
       <p className="muted small">Last updated {updated}</p>
       <p>
         Who’ll is a game of friendly predictions inside private groups. It’s run by {operator}. This page says what we
-        keep, why, and how to delete it. In short: only what the game needs, no ads, no tracking, no selling.
+        keep, why, and how to delete it. In short: only what the game needs, no ads in the app, no selling.
       </p>
 
       <h2>What we keep</h2>
@@ -50,7 +50,11 @@ export default function Privacy() {
 
       <h2>What we don’t do</h2>
       <ul>
-        <li>No ads, no analytics or tracking tools, no selling or sharing your data for marketing.</li>
+        <li>No ads inside Who’ll, and no selling your data.</li>
+        <li>
+          Nothing you do in the game is shared for marketing: not your name, email, groups, calls or picks. The one
+          thing we measure is whether our own ads lead to installs (see Meta below).
+        </li>
         <li>No money in the game: points can’t be bought, spent, traded or cashed out, and there are no prizes.</li>
       </ul>
 
@@ -75,6 +79,14 @@ export default function Privacy() {
         <li>
           <strong>Apple</strong> runs Sign in with Apple, delivers push notifications to the iOS app, and sells and bills
           Who’ll Pro subscriptions.
+        </li>
+        <li id="meta">
+          <strong>Meta</strong> (Instagram and Facebook) shows our ads. From version 1.2, the iOS app tells Meta when
+          it is installed and opened, so we can see which ads work and show them to people likely to install. With
+          that, Meta receives basic device details (such as model, iOS version, language and time zone), your IP
+          address and a random ID made for this install. It doesn’t receive your name, email or anything from the
+          game, the app doesn’t send your device’s advertising identifier, and it never asks to track you across
+          other apps.
         </li>
       </ul>
       <p>They only process data to provide these services to us.</p>

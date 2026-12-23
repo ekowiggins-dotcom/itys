@@ -24,6 +24,8 @@
 		A7C2CE4794E747DF8C18EFAE /* WhollWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = B98E773650A7483EA49065D4 /* WhollWidget.swift */; };
 		346A5D9A74B74E7181FDDA60 /* AppleSignInPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D6801CC665424398D0615D /* AppleSignInPlugin.swift */; };
 		87843825286D47F18918CFA5 /* SubscriptionsPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = D037B20DE3024C78AAAE8B5C /* SubscriptionsPlugin.swift */; };
+		0DC7F8F133CC4DA3B47F8385 /* MetaInstalls.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B45E5526C204D60BD65F2CD /* MetaInstalls.swift */; };
+		5A0000000000000000E7A003 /* FacebookCore in Frameworks */ = {isa = PBXBuildFile; productRef = 5A0000000000000000E7A002 /* FacebookCore */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -46,6 +48,7 @@
 		02782AC6B42A4C91A5C16366 /* WhollWidget.entitlements */ = {isa = PBXFileReference; name = "WhollWidget.entitlements"; path = "WhollWidget.entitlements"; sourceTree = "<group>"; fileEncoding = undefined; lastKnownFileType = unknown; explicitFileType = undefined; includeInIndex = 0; };
 		A1D6801CC665424398D0615D /* AppleSignInPlugin.swift */ = {isa = PBXFileReference; name = "AppleSignInPlugin.swift"; path = "AppleSignInPlugin.swift"; sourceTree = "<group>"; fileEncoding = 4; lastKnownFileType = sourcecode.swift; explicitFileType = undefined; includeInIndex = 0; };
 		D037B20DE3024C78AAAE8B5C /* SubscriptionsPlugin.swift */ = {isa = PBXFileReference; name = "SubscriptionsPlugin.swift"; path = "SubscriptionsPlugin.swift"; sourceTree = "<group>"; fileEncoding = 4; lastKnownFileType = sourcecode.swift; explicitFileType = undefined; includeInIndex = 0; };
+		0B45E5526C204D60BD65F2CD /* MetaInstalls.swift */ = {isa = PBXFileReference; name = "MetaInstalls.swift"; path = "MetaInstalls.swift"; sourceTree = "<group>"; fileEncoding = 4; lastKnownFileType = sourcecode.swift; explicitFileType = undefined; includeInIndex = 0; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -54,6 +57,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				4D22ABE92AF431CB00220026 /* CapApp-SPM in Frameworks */,
+				5A0000000000000000E7A003 /* FacebookCore in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -103,6 +107,7 @@
 				C8E7A981212A461B919E74B0 /* App.entitlements */,
 				A1D6801CC665424398D0615D /* AppleSignInPlugin.swift */,
 				D037B20DE3024C78AAAE8B5C /* SubscriptionsPlugin.swift */,
+				0B45E5526C204D60BD65F2CD /* MetaInstalls.swift */,
 			);
 			path = App;
 			sourceTree = "<group>";
@@ -137,6 +142,7 @@
 			name = App;
 			packageProductDependencies = (
 				4D22ABE82AF431CB00220026 /* CapApp-SPM */,
+				5A0000000000000000E7A002 /* FacebookCore */,
 			);
 			productName = App;
 			productReference = 504EC3041FED79650016851F /* App.app */;
@@ -186,6 +192,7 @@
 			mainGroup = 504EC2FB1FED79650016851F;
 			packageReferences = (
 				D4C12C0A2AAA248700AAC8A2 /* XCLocalSwiftPackageReference "CapApp-SPM" */,
+				5A0000000000000000E7A001 /* XCRemoteSwiftPackageReference "facebook-ios-sdk" */,
 			);
 			productRefGroup = 504EC3051FED79650016851F /* Products */;
 			projectDirPath = "";
@@ -231,6 +238,7 @@
 				7DDB0CC73F4C441F9B9B966F /* WidgetBridgePlugin.swift in Sources */,
 				346A5D9A74B74E7181FDDA60 /* AppleSignInPlugin.swift in Sources */,
 				87843825286D47F18918CFA5 /* SubscriptionsPlugin.swift in Sources */,
+				0DC7F8F133CC4DA3B47F8385 /* MetaInstalls.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -386,7 +394,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.1;
+				MARKETING_VERSION = 1.2;
 				OTHER_SWIFT_FLAGS = "$(inherited) \"-D\" \"COCOAPODS\" \"-DDEBUG\"";
 				PRODUCT_BUNDLE_IDENTIFIER = app.wholl.ios;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -396,6 +404,8 @@
 				CODE_SIGN_ENTITLEMENTS = App/App.entitlements;
 				WHOLL_APP_GROUP = "group.app.wholl.ios";
 				WHOLL_LINK_DOMAIN = "wholl.example";
+				WHOLL_META_APP_ID = "";
+				WHOLL_META_CLIENT_TOKEN = "";
 			};
 			name = Debug;
 		};
@@ -411,7 +421,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.1;
+				MARKETING_VERSION = 1.2;
 				PRODUCT_BUNDLE_IDENTIFIER = app.wholl.ios;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "";
@@ -420,6 +430,8 @@
 				CODE_SIGN_ENTITLEMENTS = App/App.entitlements;
 				WHOLL_APP_GROUP = "group.app.wholl.ios";
 				WHOLL_LINK_DOMAIN = "wholl.example";
+				WHOLL_META_APP_ID = "";
+				WHOLL_META_CLIENT_TOKEN = "";
 			};
 			name = Release;
 		};
@@ -443,7 +455,7 @@
 				TARGETED_DEVICE_FAMILY = "1,2";
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				GENERATE_INFOPLIST_FILE = NO;
-				MARKETING_VERSION = 1.1;
+				MARKETING_VERSION = 1.2;
 				CURRENT_PROJECT_VERSION = 1;
 				SDKROOT = iphoneos;
 			};
@@ -464,7 +476,7 @@
 				TARGETED_DEVICE_FAMILY = "1,2";
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				GENERATE_INFOPLIST_FILE = NO;
-				MARKETING_VERSION = 1.1;
+				MARKETING_VERSION = 1.2;
 				CURRENT_PROJECT_VERSION = 1;
 				SDKROOT = iphoneos;
 			};
@@ -514,6 +526,11 @@
 			package = D4C12C0A2AAA248700AAC8A2 /* XCLocalSwiftPackageReference "CapApp-SPM" */;
 			productName = "CapApp-SPM";
 		};
+		5A0000000000000000E7A002 /* FacebookCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 5A0000000000000000E7A001 /* XCRemoteSwiftPackageReference "facebook-ios-sdk" */;
+			productName = FacebookCore;
+		};
 /* End XCSwiftPackageProductDependency section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -547,6 +564,17 @@
 			remoteInfo = "WhollWidget";
 		};
 /* End PBXContainerItemProxy section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		5A0000000000000000E7A001 /* XCRemoteSwiftPackageReference "facebook-ios-sdk" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/facebook/facebook-ios-sdk";
+			requirement = {
+				kind = exactVersion;
+				version = 19.1.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
 	};
 	rootObject = 504EC2FC1FED79650016851F /* Project object */;
 }

@@ -72,6 +72,27 @@
 	<array>
 		<string>$(WHOLL_LINK_DOMAIN)</string>
 	</array>
+	<key>FacebookAppID</key>
+	<string>$(WHOLL_META_APP_ID)</string>
+	<key>FacebookClientToken</key>
+	<string>$(WHOLL_META_CLIENT_TOKEN)</string>
+	<key>FacebookDisplayName</key>
+	<string>Who’ll</string>
+	<key>FacebookAutoLogAppEventsEnabled</key>
+	<true/>
+	<key>FacebookAdvertiserIDCollectionEnabled</key>
+	<false/>
+	<key>SKAdNetworkItems</key>
+	<array>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>v9wttpbfk9.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>n38lu8286q.skadnetwork</string>
+		</dict>
+	</array>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 </dict>
