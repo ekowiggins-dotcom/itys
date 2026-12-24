@@ -37,7 +37,7 @@ describe("who gets told what", () => {
     const { u, groupId } = await group();
     await createCall(db, u.Ada, groupId, { text: "Will Bo run the marathon?", kind: "yes_no", subjectId: u.Bo.id, lockAt: at(24), eventAt: at(48) }, T0);
     expect(await texts(u.Cem)).toContain("Ada made a new call: “Will Bo run the marathon?”");
-    expect(await texts(u.Bo)).toContain("Ada made a call about you: “Will Bo run the marathon?”");
+    expect(await texts(u.Bo)).toContain("There’s a vote about you. You can’t answer or see the question or result.");
     expect((await texts(u.Ada)).some((t) => t.includes("marathon"))).toBe(false); // not the author
   });
 
@@ -154,7 +154,7 @@ describe("email delivery", () => {
     await deliverOutbox(db, async (to, subject, text) => void mails.push({ to, subject, text }), at(0.2));
     const mine = mails.filter((m) => m.to === u.Dee.email);
     expect(mine).toHaveLength(1);
-    expect(mine[0].text).toContain("Ada made a call about you: “Will Dee learn to juggle?”");
+    expect(mine[0].text).toContain("There’s a vote about you. You can’t answer or see the question or result.");
     expect(mails.some((m) => m.to === u.Cem.email)).toBe(false); // a plain new call: in-app only
     expect((await status(outboxId)).status).toBe("sent");
   });

@@ -1,7 +1,7 @@
 /**
  * Public share links for results. Rules (also in visibility.ts, tested in the visibility table):
  * - Only settled calls that are still visible can be shared, and only by a current member.
- * - A call about a person can only be shared by that person; a "who" call only by the person it named.
+ * - Tagged questions stay private. Only the person named as the result of a group pick can share it.
  * - The public page shows the call, the answer, how many picked and how many called it, and the sharer's own
  *   result. It never shows who picked what, the group's name, or anyone else's name.
  * - Every view re-checks these rules, so removing a call, leaving the group or deleting the account takes the
@@ -27,7 +27,7 @@ export async function createShareLink(db: Db, user: User, callId: string, now = 
   if (!callVisibility(c, { userId: user.id, isMember: true }, now).canShare) {
     throw new AppError(
       "forbidden",
-      c.status !== "settled" ? "You can share a call once it has a result." : "Only the person this call is about can share it.",
+      c.subjectId || c.subjectPlaceId ? "Questions about a friend stay in the group." : c.status !== "settled" ? "You can share a call once it has a result." : "Only the person this call is about can share it.",
     );
   }
   const [existing] = await db

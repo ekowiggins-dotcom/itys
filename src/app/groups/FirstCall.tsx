@@ -2,8 +2,10 @@
 
 import { useActionState, useState } from "react";
 import { firstCallAction } from "../actions";
-import { NewYearBanner } from "../components/NewYearBanner";
+import { SetupSteps } from "./SetupSteps";
 import { Submit, TimeZoneInput } from "../ui";
+import { NameList } from "./NameList";
+import { FriendQuestion, pendingFriends, type About } from "./FriendQuestion";
 import { CallListForm } from "./CallListForm";
 import { newYearList, type NewYearSeason } from "@/lib/season";
 import { presets, toIso, toLocalInput } from "./[id]/NewCallForm";
@@ -16,15 +18,22 @@ const STARTERS = [
   "Will the group chat plan really happen?",
 ];
 
-/**
- * What someone with no group sees first: make a call. The group is made for it in the same step, then they
- * send the call to friends. The copy teaches the game as they go, so there's no separate tour.
- */
-export function FirstCall({ season }: { season: NewYearSeason | null }) {
+export function FirstCall({ season, owner }: { season: NewYearSeason | null; owner: string }) {
+  const [groupName, setGroupName] = useState("");
+  const [editing, setEditing] = useState(true);
+  const [used, setUsed] = useState<string[]>([]);
+  const editGroup = (tagged: string[]) => {
+    setUsed(tagged);
+    setEditing(true);
+    window.scrollTo(0, 0);
+  };
   const [state, action] = useActionState(firstCallAction, undefined);
-  // In the New Year edition the list comes first; one call of your own is a tap away.
   const [single, setSingle] = useState(false);
   const [hasList] = useState(() => !!season && newYearList(season, new Date()).length >= 2);
+  const [names, setNames] = useState<string[]>([]);
+  const [subject, setSubject] = useState("");
+  const [about, setAbout] = useState<About>("no");
+  const [end, setEnd] = useState("");
   const [text, setText] = useState("");
   const [quick] = useState(() => presets(new Date()));
   const [lockLocal, setLockLocal] = useState(() => {
@@ -32,88 +41,87 @@ export function FirstCall({ season }: { season: NewYearSeason | null }) {
     return first ? toLocalInput(first.date) : "";
   });
 
-  if (season && hasList && !single) {
-    return (
-      <>
-        <h1 className="call-list-h1">
-          Call <span>{season.year}</span> before it happens
-        </h1>
-        <CallListForm season={season} />
-        <p className="small call-list-else">
-          <button type="button" className="link" onClick={() => setSingle(true)}>
-            Make one call of my own instead
-          </button>
-        </p>
-      </>
-    );
-  }
-
   return (
     <>
-      {season && <NewYearBanner season={season} />}
-      <h1>Make your first call</h1>
-      <p className="muted">
-        Ask something about your friends or your plans. Everyone picks in secret, and whoever called it gets the points.
-      </p>
-
-      <form action={action} className="stack">
-        <TimeZoneInput />
-        <input type="hidden" name="lockAt" value={toIso(lockLocal)} />
-
-        <span className="label">Need an idea? Tap one</span>
-        <div className="people-picker" role="group" aria-label="Example calls">
-          {STARTERS.map((s) => (
-            <button key={s} type="button" className="pill" aria-pressed={text === s} onClick={() => setText(s)}>
-              {s}
-            </button>
-          ))}
-        </div>
-
-        <label htmlFor="text">Your call</label>
-        <input
-          id="text"
-          type="text"
-          name="text"
-          required
-          minLength={5}
-          maxLength={200}
-          placeholder="Will it rain at the barbecue?"
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-        />
-        <p className="small muted">Your friends answer Yes or No.</p>
-
-        <span className="label">Picks close</span>
-        <div className="people-picker" role="radiogroup" aria-label="Picks close">
-          {quick.map((p) => (
-            <button
-              key={p.label}
-              type="button"
-              role="radio"
-              className="pill"
-              aria-checked={lockLocal === toLocalInput(p.date)}
-              onClick={() => setLockLocal(toLocalInput(p.date))}
-            >
-              {p.label}
-            </button>
-          ))}
-        </div>
-
-        <label htmlFor="groupName">Who’s it for?</label>
-        <input id="groupName" type="text" name="groupName" required minLength={2} maxLength={40} placeholder="Flat 4B, Uni crew, Family…" />
-        <p className="small muted">This becomes your group. Next you’ll send the call to them.</p>
-
-        <Submit>Post my call</Submit>
-        {state?.error && (
-          <p className="error" role="alert">
-            {state.error}
+      <SetupSteps step={editing ? 1 : 2} />
+      {editing && <NameList owner={owner} groupName={groupName} names={names} used={used}
+        onChange={setNames} onName={setGroupName} onNext={() => { setEditing(false); window.scrollTo(0, 0); }} />}
+      <div hidden={editing}>
+      {season && hasList && !single ? (
+        <CallListForm roster={{ names, groupName, onEdit: editGroup }} season={season}
+          onSingle={() => { setSingle(true); window.scrollTo(0, 0); }} />
+      ) : (
+        <>
+          <button type="button" className="link" onClick={() => editGroup(names.filter((n) => subject === `reserved:${n}`))}>← Edit group</button>
+          <h1>Make your first call</h1>
+          <p className="muted">
+            Ask something about your friends or your plans. Everyone picks in secret, and whoever called it gets the points.
           </p>
-        )}
-      </form>
 
-      <p className="small muted" style={{ marginTop: 24 }}>
-        Got an invite from a friend? Open their link and you’ll land in their group.
-      </p>
+          <form action={action} className="stack">
+            <TimeZoneInput />
+            <input type="hidden" name="groupName" value={groupName} />
+            {names.map((n) => <input key={n} type="hidden" name="friendName" value={n} />)}
+            <input type="hidden" name="lockAt" value={toIso(lockLocal)} />
+
+            <span className="label">Need an idea? Tap one</span>
+            <div className="people-picker" role="group" aria-label="Example calls">
+              {STARTERS.map((s) => (
+                <button key={s} type="button" className="pill" aria-pressed={text === s} onClick={() => setText(s)}>
+                  {s}
+                </button>
+              ))}
+            </div>
+
+            <label htmlFor="text">Your call</label>
+            <input
+              id="text"
+              type="text"
+              name="text"
+              required
+              minLength={5}
+              maxLength={200}
+              placeholder="Will it rain at the barbecue?"
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+            />
+            <p className="small muted">Your friends answer Yes or No.</p>
+
+            <FriendQuestion friends={pendingFriends(names)} about={about} onAbout={setAbout} subject={subject} onSubject={setSubject} />
+
+            <span className="label">Picks close</span>
+            <div className="people-picker" role="radiogroup" aria-label="Picks close">
+              {quick.map((p) => (
+                <button
+                  key={p.label}
+                  type="button"
+                  role="radio"
+                  className="pill"
+                  aria-checked={lockLocal === toLocalInput(p.date)}
+                  onClick={() => setLockLocal(toLocalInput(p.date))}
+                >
+                  {p.label}
+                </button>
+              ))}
+            </div>
+
+            <details>
+              <summary className="small">Set a custom end date</summary>
+              <label htmlFor="first-end">End date and time</label>
+              <input id="first-end" type="datetime-local" value={end} min={lockLocal} onChange={(e) => setEnd(e.target.value)} />
+              <input type="hidden" name="eventAt" value={toIso(end || lockLocal)} />
+            </details>
+            <Submit>Continue to invites →</Submit>
+            {state?.error && (
+              <p className="error" role="alert">
+                {state.error}
+              </p>
+            )}
+          </form>
+
+        </>
+      )}
+      </div>
     </>
   );
 }

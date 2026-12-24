@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
+import { finishFriendDraft, myFriendDrafts } from "@/server/friend-drafts";
 import { callsForMember } from "@/server/call-views";
 import type { Db } from "@/server/db/types";
 import { startWithFirstCall } from "@/server/first-call";
@@ -14,6 +15,20 @@ const T0 = new Date("2026-06-01T12:00:00Z");
 const inHours = (h: number) => new Date(T0.getTime() + h * 3600_000).toISOString();
 
 describe("first call", () => {
+  it("can start with just a private draft and discard it without publishing", async () => {
+    const { user } = await signUp(db, "Mara");
+    const { groupId, callId } = await startWithFirstCall(db, user, {
+      groupName: "Friends", timeZone: "UTC", needsFriend: true,
+      call: { kind: "yes_no", text: "Will Luis learn to swim?", lockAt: inHours(6), eventAt: inHours(24) },
+    }, T0);
+    expect(callId).toBeNull();
+    expect(await callsForMember(db, user, groupId, T0)).toEqual([]);
+    const [draft] = await myFriendDrafts(db, user, groupId);
+    expect(draft.text).toContain("Luis");
+    await finishFriendDraft(db, user, groupId, draft.id, "discard", T0);
+    expect(await myFriendDrafts(db, user, groupId)).toHaveLength(0);
+  });
+
   it("makes the group with you as admin and posts the call, which you can pick and send", async () => {
     const { user } = await signUp(db, "Ada");
     const { groupId, callId } = await startWithFirstCall(

@@ -1,0 +1,1 @@
+ALTER TABLE "members" ADD COLUMN "retry_invite" text;

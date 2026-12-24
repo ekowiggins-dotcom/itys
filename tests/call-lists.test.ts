@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
+import { finishFriendDraft, myFriendDrafts } from "@/server/friend-drafts";
 import { callsForMember } from "@/server/call-views";
 import { postCallList, startWithCallList } from "@/server/call-lists";
 import { createCall, pick } from "@/server/calls";
@@ -24,6 +25,44 @@ let ip = 0;
 const nextIp = () => `10.1.0.${++ip}`;
 
 describe("a list of calls", () => {
+  it("keeps an untagged draft private until its creator chooses a real friend, then masks it for that friend", async () => {
+    const { user: ada } = await signUp(db, "Ada");
+    const { user: bo } = await signUp(db, "Bo");
+    const privateItem = {
+      ...LIST[1], text: "Where will Bo move?", kind: "choice" as const, options: ["Lyon", "London"],
+      eventAt: "2027-06-30T20:59:00Z", needsFriend: true,
+    };
+    await expect(startWithCallList(db, ada, {
+      groupName: "Before", timeZone: "UTC", items: [LIST[0], { ...LIST[1], subjectId: bo.id }],
+    }, T0)).rejects.toThrow(/Invite/);
+    expect(await myGroups(db, ada)).toHaveLength(0);
+    const { groupId, callIds } = await startWithCallList(db, ada, {
+      groupName: "Uni", timeZone: "UTC", items: [privateItem, LIST[0]], list: "2027",
+    }, T0);
+    expect(callIds).toHaveLength(1);
+    const [draft] = await myFriendDrafts(db, ada, groupId);
+    expect(draft.text).toBe(privateItem.text);
+    const token = (await groupForMember(db, ada, groupId)).inviteToken!;
+    const preview = () => invitePreview(db, token, nextIp(), null, T0);
+    expect(JSON.stringify(await preview())).not.toContain(privateItem.text);
+    await expect(finishFriendDraft(db, ada, groupId, draft.id, bo.id, T0)).rejects.toThrow(/must be in the group/);
+    await expect(finishFriendDraft(db, ada, groupId, draft.id, ada.id, T0)).rejects.toThrow(/Choose a friend/);
+    await joinGroup(db, bo, token, "Bo", nextIp(), T0);
+    expect(await myFriendDrafts(db, bo, groupId)).toHaveLength(0);
+    await expect(finishFriendDraft(db, bo, groupId, draft.id, "discard", T0)).rejects.toThrow();
+    await finishFriendDraft(db, ada, groupId, draft.id, bo.id, T0);
+    expect(await myFriendDrafts(db, ada, groupId)).toHaveLength(0);
+    await expect(finishFriendDraft(db, ada, groupId, draft.id, bo.id, T0)).rejects.toThrow();
+    const posted = (await callsForMember(db, ada, groupId, T0)).find((c) => c.subject === "Bo")!;
+    expect(posted.text).toBe(privateItem.text);
+    expect(posted.eventAt).toEqual(new Date(privateItem.eventAt));
+    expect(posted.canInvite).toBe(false);
+    const views = await callsForMember(db, bo, groupId, T0);
+    expect(views.find((c) => c.id === posted.id)).toMatchObject({ isAboutMe: true, canHide: true, canPick: false });
+    expect(JSON.stringify([views, await preview(), await inbox(db, bo)])).not.toMatch(/Where will Bo|London|Lyon/);
+    await expect(pick(db, bo, posted.id, posted.options[0].key, T0)).rejects.toThrow(/about you/);
+  });
+
   it("starts a group alone: every question is posted, with only you to pick so far", async () => {
     const { user: ada } = await signUp(db, "Ada");
     const { groupId, callIds } = await startWithCallList(db, ada, { groupName: "Uni crew", timeZone: "Europe/Istanbul", items: LIST, list: "2027" }, T0);
@@ -100,6 +139,37 @@ describe("a list of calls", () => {
     const { groupId: plain } = await startWithCallList(db, bo, { groupName: "Flat", timeZone: "UTC", items: LIST }, T0);
     await createCall(db, bo, plain, { text: "Will it snow?", kind: "yes_no", lockAt: at("2026-12-31T18:00:00Z"), eventAt: at("2027-01-01T09:00:00Z") }, T0);
     expect((await invitePreview(db, (await groupForMember(db, bo, plain)).inviteToken!, nextIp(), null, T0))!.list!.questions).toHaveLength(3);
+  });
+
+  it("keeps the answer types and periods when friends join a mixed list", async () => {
+    const { user: ada } = await signUp(db, "Ada");
+    const { user: bo } = await signUp(db, "Bo");
+    const items = [
+      { ...LIST[0], text: "Will we see fireworks?", kind: "yes_no" as const },
+      LIST[1],
+      { ...LIST[2], text: "Where will we go?", kind: "choice" as const, options: [" Rome ", "Paris", ""] },
+    ];
+    const { groupId, callIds } = await startWithCallList(db, ada, { groupName: "Flat", timeZone: "UTC", items }, T0);
+    const token = (await groupForMember(db, ada, groupId)).inviteToken!;
+    await joinGroup(db, bo, token, "Bo", nextIp(), T0);
+    const calls = await callsForMember(db, bo, groupId, T0);
+    for (const [i, item] of items.entries()) {
+      const call = calls.find((c) => c.id === callIds[i])!;
+      expect(call.kind).toBe(item.kind);
+      expect(call.lockAt.toISOString()).toBe(item.lockAt);
+      expect(call.eventAt.toISOString()).toBe(item.eventAt);
+      expect(call.options.map((o) => o.label)).toEqual([["Yes", "No"], ["Ada", "Bo"], ["Rome", "Paris"]][i]);
+      await pick(db, bo, call.id, call.options[0].key, T0);
+    }
+  });
+
+  it("validates multiple choice answers before creating a group", async () => {
+    const { user } = await signUp(db, "Ada");
+    for (const options of [["Rome", " "], ["Paris", " paris "], ["A", "B", "C", "D", "E"]]) {
+      const items = [LIST[0], { ...LIST[1], text: "Where will we go?", kind: "choice" as const, options }];
+      await expect(startWithCallList(db, user, { groupName: "Crew", timeZone: "UTC", items }, T0)).rejects.toThrow(/options/i);
+    }
+    expect(await myGroups(db, user)).toEqual([]);
   });
 
   it("is all or nothing, and checked before the group is made", async () => {

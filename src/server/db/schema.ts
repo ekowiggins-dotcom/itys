@@ -53,6 +53,7 @@ export const groups = pgTable("groups", {
   timeZone: text("time_zone").notNull(),
   /** 128-bit random token used in invite links. The admin can reset it at any time. */
   inviteToken: text("invite_token").notNull().unique(),
+  namedInvites: boolean("named_invites").notNull().default(false),
   /** One of GROUP_COLORS (src/lib/faces.ts). Null for groups made before colours: one is derived from the id. */
   color: text("color"),
   /** Null once the creator deletes their account. */
@@ -64,6 +65,42 @@ export const groups = pgTable("groups", {
   freeMembers: integer("free_members").notNull().default(4),
   createdAt: createdAt(),
 });
+
+/** A place on the host's list. A pending place grants no membership or votes. */
+export const invitePlaces = pgTable(
+  "invite_places",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    groupId: uuid("group_id").notNull().references(() => groups.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    token: text("token").unique(),
+    userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+    claimedAt: ts("claimed_at"),
+  },
+  (t) => [
+    uniqueIndex("invite_place_name").on(t.groupId, sql`lower(${t.name})`),
+    uniqueIndex("invite_place_owner").on(t.groupId, t.userId),
+  ],
+);
+
+/** Only unlisted names need approval. They are never exposed as selectable invite places. */
+export const joinRequests = pgTable(
+  "join_requests",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    groupId: uuid("group_id").notNull().references(() => groups.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    icon: text("icon").notNull(),
+    createdAt: createdAt(),
+    declinedAt: ts("declined_at"),
+  },
+  (t) => [
+    uniqueIndex("one_request_per_group").on(t.groupId, t.userId),
+    index("requests_by_user").on(t.userId),
+    index("requests_per_name").on(t.groupId, sql`lower(${t.name})`),
+  ],
+);
 
 export const memberRole = pgEnum("member_role", ["admin", "member"]);
 
@@ -84,6 +121,10 @@ export const members = pgTable(
     leftAt: ts("left_at"),
     /** Set when the admin removes someone. They can't rejoin until the admin lets them back. */
     bannedAt: ts("banned_at"),
+    /** Link valid at the time of a name reset. Only for this inactive member to choose again. */
+    retryInvite: text("retry_invite"),
+    /** A first saved pick permanently closes self-service name changes for this account in the group. */
+    hasAnswered: boolean("has_answered").notNull().default(false),
   },
   (t) => [
     primaryKey({ columns: [t.groupId, t.userId] }),
@@ -98,7 +139,7 @@ export const members = pgTable(
  * What kind of answers a call takes:
  * - yes_no: "Yes" / "No"
  * - choice: 2–4 options written by the author
- * - member: pick a person from the group (option keys are user ids; names are looked up when shown)
+ * - member: pick a person from the group (option keys are user ids, or the original place id during a name correction)
  */
 export const callKind = pgEnum("call_kind", ["yes_no", "choice", "member"]);
 /** Whether a call is open/locked is derived from lock_at and now; status holds only what time can't tell. */
@@ -113,6 +154,23 @@ export type CallStatus = (typeof callStatus.enumValues)[number];
 
 export type CallOption = { key: string; label: string };
 
+/** An author's private question until the friend joins. Never enters the call or invite feeds. */
+export const friendDrafts = pgTable(
+  "friend_drafts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    groupId: uuid("group_id").notNull().references(() => groups.id, { onDelete: "cascade" }),
+    authorId: uuid("author_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    text: text("text").notNull(),
+    kind: callKind("kind").notNull(),
+    options: jsonb("options").$type<string[]>(),
+    lockAt: ts("lock_at").notNull(),
+    eventAt: ts("event_at").notNull(),
+    list: text("list"),
+  },
+  (t) => [index("friend_drafts_owner").on(t.groupId, t.authorId)],
+);
+
 export const calls = pgTable(
   "calls",
   {
@@ -124,6 +182,8 @@ export const calls = pgTable(
     authorId: uuid("author_id").references(() => users.id, { onDelete: "set null" }),
     /** The member this call is about, if any. They can't pick on it. */
     subjectId: uuid("subject_id").references(() => users.id, { onDelete: "set null" }),
+    /** Stable even before the friend signs in. Never resolve this by matching an account's display name. */
+    subjectPlaceId: uuid("subject_place_id").references(() => invitePlaces.id),
     text: text("text").notNull(),
     kind: callKind("kind").notNull(),
     /** For member calls, label is empty: the current display name is looked up when shown. */
@@ -146,6 +206,7 @@ export const calls = pgTable(
     /** Why a call ended void: the settler said so, a vote, or nobody settled in time. */
     voidReason: text("void_reason"),
     settledAt: ts("settled_at"),
+    listPosition: integer("list_position"),
     /** Set on calls posted together as a list: the list's name ("2027" for the New Year list). */
     list: text("list"),
     /** When the "picks close soon" reminder went out (or was skipped). */

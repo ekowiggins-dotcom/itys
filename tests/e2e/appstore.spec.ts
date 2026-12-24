@@ -34,7 +34,8 @@ test("2 make a call", async ({ page }) => {
   await page.getByRole("button", { name: "New call" }).click();
   const sheet = page.getByRole("dialog", { name: "New call" });
   await sheet.getByLabel("Your call").fill("Who’ll be late to Saturday’s dinner?");
-  await sheet.getByRole("radio", { name: "Someone" }).click();
+  await sheet.getByRole("radio", { name: "Multiple choice" }).click();
+  await sheet.getByRole("radio", { name: "Group members" }).click();
   await page.waitForTimeout(400);
   await page.screenshot(shot("2-make-a-call"));
 });

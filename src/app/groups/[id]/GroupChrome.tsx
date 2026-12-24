@@ -47,14 +47,12 @@ function Icon({ name }: { name: keyof typeof icons }) {
 export function GroupChrome({
   groupId,
   members,
-  faces,
   turnCount,
   season,
   paused,
 }: {
   groupId: string;
   members: { userId: string; displayName: string }[];
-  faces: Record<string, string>;
   turnCount: number;
   season: NewYearSeason | null;
   /** Set when the group is paused (its creator's Who'll Pro ended): "Ada renews" / "you renew". */
@@ -104,12 +102,12 @@ export function GroupChrome({
             )}
           </p>
         ) : (
-          <NewCallForm groupId={groupId} members={members} faces={faces} onDone={done} />
+          <NewCallForm groupId={groupId} members={members} onDone={done} />
         )}
       </Sheet>
       {season && !paused && (
         <Sheet title={`Our ${season.year} list`} open={listOpen} onClose={() => setListOpen(false)}>
-          <CallListForm season={season} groupId={groupId} onDone={done} />
+          <CallListForm friends={members} season={season} groupId={groupId} onDone={done} />
         </Sheet>
       )}
       <Toast message={toast} />

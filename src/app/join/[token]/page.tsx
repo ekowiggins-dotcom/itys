@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { joinGroupAction } from "../../actions";
+import { claimInviteAction, joinGroupAction, requestToJoinAction } from "../../actions";
 import { ActionForm, Submit } from "../../ui";
 import { getDb } from "@/server/db";
 import { AppError } from "@/server/errors";
@@ -43,6 +43,8 @@ export default async function Join({ params }: PageProps<"/join/[token]">) {
 
   const here = `/join/${token}`;
   const list = preview.list;
+  const choices = preview.choices;
+  const match = choices?.names.find((p) => p.name.toLowerCase() === user?.name?.toLowerCase());
   // Dates as whoever started the list sees them (the group's time zone).
   const pickBy = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: list?.timeZone ?? "UTC" });
   return (
@@ -54,8 +56,7 @@ export default async function Join({ params }: PageProps<"/join/[token]">) {
             {preview.name}’s {list.name} predictions
           </h1>
           <p className="muted">
-            {list.questions.length} {list.questions.length === 1 ? "question" : "questions"}. Everyone picks one of the group, in secret. Then you find out
-            who was right.
+            Make your picks in secret, then find out who was right.
           </p>
         </>
       ) : (
@@ -83,6 +84,45 @@ export default async function Join({ params }: PageProps<"/join/[token]">) {
         <Link href={`/welcome?next=${encodeURIComponent(here)}`}>
           <button type="button">Continue</button>
         </Link>
+      ) : choices ? (
+        <div className="card">
+          {choices.rejoining ? (
+            <ActionForm action={joinGroupAction}>
+              <input type="hidden" name="token" value={token} />
+              <Submit>Rejoin with my name</Submit>
+            </ActionForm>
+          ) : (
+            <div className="stack who-joins">
+              {choices.names.length > 0 && (
+                <ActionForm action={claimInviteAction}>
+                  <input type="hidden" name="token" value={token} />
+                  <h2>{choices.personal ? `Invite for ${choices.names[0].name}` : "Which name is yours?"}</h2>
+                  <p className="muted small">Tap your name to join. You can change it until your first answer.</p>
+                  <div className="join-options">
+                    {choices.names.map((p) => (
+                      <button type="submit" key={p.id} name="placeId" value={p.id}
+                        className={match?.id === p.id || choices.personal ? "" : "secondary"}>
+                        <span>{choices.personal ? `Join as ${p.name}` : p.name}</span><span aria-hidden="true">→</span>
+                      </button>
+                    ))}
+                  </div>
+                </ActionForm>
+              )}
+              {!choices.personal && (
+                <details open={!choices.names.length}>
+                  <summary>My name isn’t listed</summary>
+                  <ActionForm action={requestToJoinAction}>
+                    <input type="hidden" name="token" value={token} />
+                    <label htmlFor="new-name">Your name in this group</label>
+                    <input type="text" name="displayName" id="new-name" defaultValue={user.name} required maxLength={30} />
+                    <p className="muted small">New names need the group admin’s approval.</p>
+                    <Submit variant="secondary">Request to join</Submit>
+                  </ActionForm>
+                </details>
+              )}
+            </div>
+          )}
+        </div>
       ) : (
         <div className="card">
           <ActionForm action={joinGroupAction}>

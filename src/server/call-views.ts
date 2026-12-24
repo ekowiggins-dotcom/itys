@@ -1,6 +1,6 @@
 import { and, count, desc, eq, inArray, sql } from "drizzle-orm";
 import type { User } from "./auth";
-import { calls, members, picks, reports, scores, type CallOption, type CallStatus } from "./db/schema";
+import { calls, groups, invitePlaces, members, picks, reports, scores, type CallOption, type CallStatus } from "./db/schema";
 import { blockedIds } from "./moderation";
 import { MIN_PICKERS } from "./scoring";
 import type { Db } from "./db/types";
@@ -15,6 +15,7 @@ export type CallView = {
   kind: "yes_no" | "choice" | "member";
   /** The list this call was posted with, if any ("2027"). */
   list: string | null;
+  listPosition?: number | null;
   options: CallOption[];
   author: string;
   subject: string | null;
@@ -93,11 +94,16 @@ export async function callsForMember(db: Db, user: User, groupId: string, now = 
   }
   if (rows.length === 0) return [];
 
+  const [group] = await db.select({ namedInvites: groups.namedInvites }).from(groups).where(eq(groups.id, groupId));
+  const reserved = group.namedInvites
+    ? await db.select({ id: invitePlaces.id, name: invitePlaces.name }).from(invitePlaces).where(eq(invitePlaces.groupId, groupId))
+    : [];
   const memberRows = await db
     .select({ userId: members.userId, displayName: members.displayName, leftAt: members.leftAt })
     .from(members)
     .where(eq(members.groupId, groupId));
   const nameOf = new Map(memberRows.map((m) => [m.userId, m.displayName]));
+  for (const place of reserved) nameOf.set(place.id, place.name);
   const active = new Set(memberRows.filter((m) => !m.leftAt).map((m) => m.userId));
   const label = (id: string | null) => (id ? (nameOf.get(id) ?? "Former member") : null);
 
@@ -123,19 +129,32 @@ export async function callsForMember(db: Db, user: User, groupId: string, now = 
   const votesByCall = await voteState(db, ids.filter((_, i) => rows[i].disputedBy), user.id);
 
   const views = rows.map((c): CallView => {
-    const v = callVisibility(c, { userId: user.id, isMember: true }, now);
+    const v = callVisibility({ ...c, namedInvites: group.namedInvites }, { userId: user.id, isMember: true }, now);
+    // Never send the underlying question, people, vote data or result to a tagged friend's browser.
+    if (v.canSeePlaceholder) return {
+      id: c.id, isAboutMe: true, canHide: true, text: "", author: "", authorId: null,
+      subject: null, kind: "yes_no", options: [], list: c.list, listPosition: c.listPosition,
+      lockAt: c.lockAt, eventAt: c.eventAt, openToAllAt: c.eventAt, locked: isLocked(c, now),
+      status: c.status === "settled" || c.status === "void" ? "settled" : "active",
+      canPick: false, canCancel: false, canReport: false, canShare: false, canInvite: false,
+      myPick: null, eligibleCount: 0, pickCount: null, split: null, settler: null, isSettler: false,
+      awaitingResult: false, canSettle: false, proposedResult: null, proposedBy: null,
+      disputeEndsAt: null, canDispute: false, disputedBy: null, voteClosesAt: null,
+      votesCast: null, eligibleVoters: null, myVote: null, canVote: false, voteTally: null,
+      result: null, voidReason: null, whoPicked: null, settledAt: null, myPoints: null,
+      rightCount: null, counted: null,
+    };
     if (!v.canSeeCall) throw new Error("visibility mismatch"); // rows are already filtered to visible calls
     const perOption = counts.filter((x) => x.callId === c.id);
     const total = perOption.reduce((s, x) => s + x.n, 0);
     const pickers = allPicks.filter((p) => p.callId === c.id);
     const myPick = pickers.find((p) => p.userId === user.id)?.optionKey ?? null;
-    const isSubject = c.subjectId === user.id;
 
     const openToAllAt = new Date(c.eventAt.getTime() + SETTLER_GRACE_MS);
     const settlerGone = !c.settlerId || !active.has(c.settlerId);
     const awaitingResult = c.status === "active" && now >= c.eventAt;
     const canSettle =
-      awaitingResult && !isSubject && (user.id === c.settlerId || settlerGone || now >= openToAllAt);
+      awaitingResult && (user.id === c.settlerId || settlerGone || now >= openToAllAt);
 
     const disputeEnd = disputeEndsAt(c);
     const voters = pickers.filter((p) => active.has(p.userId) && p.userId !== c.proposedBy && p.userId !== c.subjectId);
@@ -154,11 +173,11 @@ export async function callsForMember(db: Db, user: User, groupId: string, now = 
       id: c.id,
       text: c.text,
       kind: c.kind,
-      list: c.list,
+      list: c.list, listPosition: c.listPosition,
       options: c.options.map((o) => (c.kind === "member" ? { key: o.key, label: label(o.key)! } : o)),
       author: label(c.authorId) ?? "Former member",
-      subject: label(c.subjectId),
-      isAboutMe: isSubject,
+      subject: label(c.subjectId) ?? reserved.find((p) => p.id === c.subjectPlaceId)?.name ?? null,
+      isAboutMe: false,
       lockAt: c.lockAt,
       eventAt: c.eventAt,
       status: c.status,
@@ -193,8 +212,8 @@ export async function callsForMember(db: Db, user: User, groupId: string, now = 
       myPoints: c.status === "settled" ? (myPointsOf.get(c.id) ?? null) : null,
       rightCount: c.status === "settled" ? pickers.filter((p) => p.optionKey === c.result).length : null,
       counted: c.status === "settled" ? pickers.length >= MIN_PICKERS : null,
-      canHide: isSubject,
-      canReport: !isSubject && c.authorId !== user.id && !reportedByMe.has(c.id),
+      canHide: false,
+      canReport: c.authorId !== user.id && !reportedByMe.has(c.id),
       authorId: c.authorId,
       canShare: v.canShare,
       canInvite: v.canInvite,

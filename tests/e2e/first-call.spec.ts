@@ -3,8 +3,7 @@ import { APP_USER_AGENT } from "./app-agent";
 import { audit } from "./helpers";
 
 /**
- * Someone new, alone (say from an ad): no tour. They make their first call, which makes their group, send it to
- * friends, and make their own pick, with a short hint at each step the first time.
+ * A first-time host names the group, makes one call, receives the group link and makes a pick.
  */
 test("a newcomer makes a first call, sends it, and picks", async ({ browser }, info) => {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 800 }, userAgent: APP_USER_AGENT });
@@ -15,7 +14,8 @@ test("a newcomer makes a first call, sends it, and picks", async ({ browser }, i
   await page.getByLabel("Name").fill("Deniz");
   await page.getByRole("button", { name: "Continue" }).click();
 
-  // During the New Year edition the list comes first; a single call is one tap away.
+  await page.getByLabel("Group name").fill("Uni crew");
+  await page.getByRole("button", { name: "Choose questions" }).click();
   const single = page.getByRole("button", { name: "Make one call of my own instead" });
   await expect(page.getByRole("heading", { name: "Make your first call" }).or(single)).toBeVisible();
   if (await single.isVisible()) await single.click();
@@ -23,12 +23,10 @@ test("a newcomer makes a first call, sends it, and picks", async ({ browser }, i
   await audit(page, info, "first-call", 390);
   await page.getByRole("button", { name: "Will someone cancel on Saturday?" }).click();
   await expect(page.getByLabel("Your call")).toHaveValue("Will someone cancel on Saturday?");
-  await page.getByLabel("Who’s it for?").fill("Uni crew");
-  await page.getByRole("button", { name: "Post my call" }).click();
-
-  await page.waitForURL(/\/groups\/[0-9a-f-]{36}\?first=/);
+  await page.getByRole("button", { name: "Continue to invites" }).click();
+  await expect(page.locator(".group-link .invite")).toHaveText(/\/join\/[A-Za-z0-9_-]{22}$/);
+  await page.getByRole("link", { name: "Go to questions" }).click();
   await expect(page.getByRole("heading", { name: /Uni crew/ })).toBeVisible();
-  await expect(page.getByText("Your call is live")).toBeVisible();
   await expect(page.getByText(/Picks stay secret until they close/)).toBeVisible();
   await audit(page, info, "first-call-posted", 390);
 

@@ -20,7 +20,9 @@ import { cookies } from "next/headers";
 import { getDb } from "@/server/db";
 import { AppError } from "@/server/errors";
 import * as groups from "@/server/groups";
+import { cancelJoinRequest } from "@/server/invite-places";
 import * as firstCall from "@/server/first-call";
+import { finishFriendDraft, saveFriendDraft } from "@/server/friend-drafts";
 import * as callLists from "@/server/call-lists";
 import {
   appOrigin,
@@ -146,12 +148,14 @@ export async function firstCallAction(_: FormState, form: FormData): Promise<For
   let dest: string;
   try {
     const lockAt = str(form, "lockAt");
-    const { groupId, callId } = await firstCall.startWithFirstCall(await getDb(), user, {
+    const { groupId } = await firstCall.startWithFirstCall(await getDb(), user, {
       groupName: str(form, "groupName"),
       timeZone: str(form, "timeZone"),
-      call: { text: str(form, "text"), kind: "yes_no", lockAt, eventAt: lockAt },
+      names: form.getAll("friendName").map(String),
+      needsFriend: str(form, "needsFriend") === "yes",
+      call: { text: str(form, "text"), kind: "yes_no", reservedName: str(form, "reservedName") || undefined, lockAt, eventAt: str(form, "eventAt") || lockAt },
     });
-    dest = `/groups/${groupId}?first=${callId}`;
+    dest = `/groups/${groupId}/group?invite=1`;
   } catch (e) {
     return toState(e);
   }
@@ -160,7 +164,7 @@ export async function firstCallAction(_: FormState, form: FormData): Promise<For
 
 /**
  * Posts the New Year list: in a group you're in, or (first run, no groupId) in a new group made for it.
- * `items` is JSON: [{ text, lockAt, eventAt }], every one answered by picking a friend.
+ * Older forms omitted the answer type and always asked for a group member.
  */
 export async function callListAction(_: FormState, form: FormData): Promise<FormState> {
   const groupId = str(form, "groupId");
@@ -174,22 +178,93 @@ export async function callListAction(_: FormState, form: FormData): Promise<Form
       raw = null;
     }
     const items = z
-      .array(z.object({ text: z.string(), lockAt: z.string(), eventAt: z.string() }))
-      .parse(raw)
-      .map((i) => ({ ...i, kind: "member" as const }));
+      .array(z.object({
+        text: z.string(),
+        kind: z.enum(["member", "yes_no", "choice"]).default("member"),
+        options: z.array(z.string()).max(4).optional(),
+        subjectId: z.uuid().optional(),
+        reservedName: z.string().min(1).max(30).optional(),
+        needsFriend: z.boolean().optional(),
+        lockAt: z.string(),
+        eventAt: z.string(),
+      }))
+      .parse(raw);
     const db = await getDb();
     if (groupId) {
       await callLists.postCallList(db, user, groupId, items, undefined, str(form, "list") || undefined);
       revalidatePath(`/groups/${groupId}`, "layout");
       return { ok: "List posted." };
     }
-    const made = await callLists.startWithCallList(db, user, { groupName: str(form, "groupName"), timeZone: str(form, "timeZone"), items, list: str(form, "list") || undefined });
-    // The group opens ready to send: straight to WhatsApp, or the phone's share sheet.
-    dest = `/groups/${made.groupId}?list=${str(form, "via") === "share" ? "share" : "whatsapp"}`;
+    const made = await callLists.startWithCallList(db, user, { names: form.getAll("friendName").map(String), groupName: str(form, "groupName"), timeZone: str(form, "timeZone"), items, list: str(form, "list") || undefined });
+    dest = `/groups/${made.groupId}/group?invite=1`;
   } catch (e) {
     return toState(e);
   }
   redirect(dest);
+}
+
+export async function friendDraftAction(_: FormState, form: FormData): Promise<FormState> {
+  const groupId = str(form, "groupId");
+  const user = await requireUser(`/groups/${groupId}`);
+  try {
+    const subject = str(form, "op") === "discard" ? "discard" : z.uuid().parse(str(form, "subjectId"));
+    await finishFriendDraft(await getDb(), user, groupId, str(form, "draftId"), subject);
+    revalidatePath(`/groups/${groupId}`, "layout");
+    return { ok: "Done." };
+  } catch (e) {
+    return toState(e);
+  }
+}
+
+export async function claimInviteAction(_: FormState, form: FormData): Promise<FormState> {
+  const token = str(form, "token");
+  const user = await requireUser(`/join/${token}`);
+  let groupId: string;
+  try {
+    groupId = await groups.claimInvite(await getDb(), user, token, str(form, "placeId"), await clientIp());
+    revalidatePath("/groups");
+  } catch (e) {
+    return toState(e);
+  }
+  redirect(`/groups/${groupId}`);
+}
+
+export async function requestToJoinAction(_: FormState, form: FormData): Promise<FormState> {
+  const token = str(form, "token");
+  const user = await requireUser(`/join/${token}`);
+  let groupId: string;
+  try {
+    groupId = await groups.requestToJoin(await getDb(), user, token, str(form, "displayName"), await clientIp());
+    revalidatePath("/groups");
+  } catch (e) {
+    return toState(e);
+  }
+  redirect(`/groups?waiting=${groupId}`);
+}
+
+export async function cancelRequestAction(_: FormState, form: FormData): Promise<FormState> {
+  const user = await requireUser("/groups");
+  try {
+    await cancelJoinRequest(await getDb(), user, str(form, "requestId"));
+    revalidatePath("/groups");
+  } catch (e) {
+    return toState(e);
+  }
+  redirect("/groups");
+}
+
+export async function reviewRequestAction(_: FormState, form: FormData): Promise<FormState> {
+  const id = str(form, "groupId");
+  const user = await requireUser(`/groups/${id}/group`);
+  try {
+    const decision = z.enum(["approve", "decline"]).parse(str(form, "decision"));
+    await groups.reviewJoinRequest(await getDb(), user, id, str(form, "requestId"), decision);
+    revalidatePath(`/groups/${id}`, "layout");
+    revalidatePath("/groups");
+    return { ok: "Request reviewed." };
+  } catch (e) {
+    return toState(e);
+  }
 }
 
 export async function joinGroupAction(_: FormState, form: FormData): Promise<FormState> {
@@ -217,6 +292,18 @@ export async function joinWithCallAction(_: FormState, form: FormData): Promise<
   redirect(`/groups/${id}`);
 }
 
+export async function addInviteNameAction(_: FormState, form: FormData): Promise<FormState> {
+  const groupId = str(form, "groupId");
+  const user = await requireUser(`/groups/${groupId}/group`);
+  try {
+    await groups.addInviteName(await getDb(), user, groupId, str(form, "friendName"));
+    revalidatePath(`/groups/${groupId}`, "layout");
+    return { ok: "Name added to the group link." };
+  } catch (e) {
+    return toState(e);
+  }
+}
+
 export async function resetInviteAction(_: FormState, form: FormData): Promise<FormState> {
   const groupId = str(form, "groupId");
   const user = await requireUser(`/groups/${groupId}`);
@@ -234,14 +321,22 @@ export async function createCallAction(_: FormState, form: FormData): Promise<Fo
   const user = await requireUser(`/groups/${groupId}`);
   try {
     const kind = str(form, "kind") as "yes_no" | "choice" | "member";
-    await calls.createCall(await getDb(), user, groupId, {
+    const input = {
       text: str(form, "text"),
       kind,
       options: kind === "choice" ? form.getAll("option").map(String) : undefined,
       subjectId: str(form, "subjectId") || undefined,
+      reservedName: str(form, "reservedName") || undefined,
       lockAt: str(form, "lockAt"),
       eventAt: str(form, "eventAt") || str(form, "lockAt"),
-    });
+    };
+    const db = await getDb();
+    if (str(form, "needsFriend") === "yes") {
+      await db.transaction((tx) => saveFriendDraft(tx, user, groupId, input, new Date()));
+      revalidatePath(`/groups/${groupId}`, "layout");
+      return { ok: "Private draft saved." };
+    }
+    await calls.createCall(db, user, groupId, input);
   } catch (e) {
     return toState(e);
   }
@@ -317,6 +412,22 @@ export async function reviewAction(_: FormState, form: FormData): Promise<FormSt
 }
 
 /** Member actions on the group page: block / unblock (anyone), remove / let back (admin). */
+export async function correctMyNameAction(_: FormState, form: FormData): Promise<FormState> {
+  const groupId = str(form, "groupId");
+  const user = await requireUser(`/groups/${groupId}`);
+  let waiting: boolean;
+  try {
+    const choice = form.has("placeId") ? { placeId: str(form, "placeId") } : { name: str(form, "displayName") };
+    waiting = await groups.correctMyName(await getDb(), user, groupId, str(form, "claim"), choice) === "waiting";
+  } catch (e) {
+    return toState(e);
+  }
+  revalidatePath(`/groups/${groupId}`, "layout");
+  revalidatePath("/groups");
+  if (waiting) redirect(`/groups?waiting=${groupId}`);
+  return undefined;
+}
+
 export async function memberAction(_: FormState, form: FormData): Promise<FormState> {
   const groupId = str(form, "groupId");
   const target = str(form, "userId");
@@ -326,6 +437,10 @@ export async function memberAction(_: FormState, form: FormData): Promise<FormSt
     const op = str(form, "op");
     if (op === "block") await moderation.blockUser(db, user, target);
     else if (op === "unblock") await moderation.unblockUser(db, user, target);
+    else if (op === "reset-name") {
+      await groups.resetSelection(db, user, groupId, target, str(form, "claim"));
+      revalidatePath("/groups");
+    }
     else if (op === "remove") await moderation.removeMember(db, user, groupId, target);
     else if (op === "allow") await moderation.allowBack(db, user, groupId, target);
     else return { error: "Unknown action." };

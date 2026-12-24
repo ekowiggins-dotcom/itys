@@ -14,17 +14,21 @@ type Props = {
   viewerIsAdmin: boolean;
   blocked: boolean;
   color?: string;
+  selection?: { profile: string | null; ref: string };
 };
 
-export function MemberRow({ groupId, userId, name, isMe, isAdmin, viewerIsAdmin, blocked, color }: Props) {
+export function MemberRow({ groupId, userId, name, isMe, isAdmin, viewerIsAdmin, blocked, color, selection }: Props) {
   const [state, action, pending] = useActionState(memberAction, undefined);
   return (
-    <li>
+    <li className={selection ? "selected-member" : undefined}>
       <span className="person-line">
         <Avatar name={name} color={color} size={36} me={isMe} />
         <span>
           {name}
           {isMe ? " (you)" : ""}
+          {selection?.profile && selection.profile !== name && (
+            <small className="muted member-profile">Profile · {selection.profile}</small>
+          )}
         </span>
         {isAdmin && <span className="tag">admin</span>}
         {blocked && <span className="tag">blocked</span>}
@@ -34,6 +38,16 @@ export function MemberRow({ groupId, userId, name, isMe, isAdmin, viewerIsAdmin,
         <form action={action} className="row">
           <input type="hidden" name="groupId" value={groupId} />
           <input type="hidden" name="userId" value={userId} />
+          {viewerIsAdmin && selection && (
+            <>
+              <input type="hidden" name="claim" value={selection.ref} />
+              <button type="submit" name="op" value="reset-name" className="link" disabled={pending}
+                aria-label={`Reset name for ${name}`}
+                onClick={(event) => {
+                  if (!confirm(`Release “${name}” for someone else? ${selection.profile || "This friend"} will need to choose again. Everyone else stays in the group and keeps their picks.`)) event.preventDefault();
+                }}>Reset name</button>
+            </>
+          )}
           <button type="submit" name="op" value={blocked ? "unblock" : "block"} className="link" disabled={pending}>
             {blocked ? "Unblock" : "Block"}
           </button>

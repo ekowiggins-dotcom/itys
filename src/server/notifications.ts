@@ -1,11 +1,11 @@
 /**
  * Reading notifications. Text is rendered now, from current data, and only for groups the reader is still in.
- * Notifications never reveal anyone's pick: the only answers shown are a proposed or final result, which every
- * member can already see on the call.
+ * Tagged friends receive only a generic notice. Results follow the call's visibility rules.
  */
 import { and, count, desc, eq, inArray, isNull, lte } from "drizzle-orm";
+import { callVisibility } from "./visibility";
 import type { User } from "./auth";
-import { calls, groups, members, notifications, scores, type NotificationType } from "./db/schema";
+import { calls, groups, invitePlaces, members, notifications, scores, type NotificationType } from "./db/schema";
 import type { Db } from "./db/types";
 
 export type RenderedNotification = {
@@ -38,7 +38,7 @@ export function renderText(n: RenderInput): string {
     case "call_created":
       return `${n.actor} made a new call: ${q(n.callText)}`;
     case "about_you":
-      return `${n.actor} made a call about you: ${q(n.callText)}`;
+      return "There’s a vote about you. You can’t answer or see the question or result.";
     case "lock_reminder":
       return `Picks close in 2 hours: ${q(n.callText)}`;
     case "settle_prompt":
@@ -114,6 +114,9 @@ export async function renderNotifications(db: Db, userId: string, rows: (typeof 
     .select({ groupId: members.groupId, userId: members.userId, name: members.displayName })
     .from(members)
     .where(inArray(members.groupId, [...activeIn]));
+  const unclaimed = await db.select({ groupId: invitePlaces.groupId, userId: invitePlaces.id, name: invitePlaces.name })
+    .from(invitePlaces).where(and(inArray(invitePlaces.groupId, [...activeIn]), isNull(invitePlaces.claimedAt)));
+  nameRows.push(...unclaimed);
   const nameOf = (groupId: string, id: string | null) =>
     nameRows.find((m) => m.groupId === groupId && m.userId === id)?.name ?? "Someone";
 
@@ -135,11 +138,14 @@ export async function renderNotifications(db: Db, userId: string, rows: (typeof 
     return c.options.find((o) => o.key === key)?.label ?? null;
   };
 
+  const now = new Date();
   return visible.map((r): RenderedNotification => {
     const c = r.callId ? callOf.get(r.callId) : undefined;
     // Cancelled calls disappear from the group page, so their notifications show without the call's text.
     // Hidden or removed calls never show their text in notifications.
-    const shownCall = c && c.status !== "cancelled" && c.moderation === "visible" ? c : undefined;
+    const access = c && callVisibility(c, { userId, isMember: true }, now);
+    const shownCall = c && c.status !== "cancelled" && access?.canSeeCall ? c : undefined;
+    const type = access?.canSeePlaceholder ? "about_you" : r.type;
     const answer =
       shownCall && r.type === "result_proposed"
         ? label(r.groupId, shownCall, shownCall.proposedResult)
@@ -148,16 +154,16 @@ export async function renderNotifications(db: Db, userId: string, rows: (typeof 
           : null;
     return {
       id: r.id,
-      type: r.type,
+      type,
       text: renderText({
-        type: r.type,
+        type,
         actor: nameOf(r.groupId, r.actorId),
         groupName: groupName.get(r.groupId) ?? "your group",
         callText: shownCall?.text ?? null,
         answer,
-        myPoints: r.type === "settled" && c ? (pointsOf.get(c.id) ?? null) : null,
+        myPoints: type === "settled" && shownCall ? (pointsOf.get(shownCall.id) ?? null) : null,
       }),
-      href: r.type === "review_needed" ? "/review" : `/groups/${r.groupId}${shownCall ? `#call-${shownCall.id}` : ""}`,
+      href: r.type === "review_needed" ? "/review" : `/groups/${r.groupId}${c && (shownCall || access?.canSeePlaceholder) ? `#call-${c.id}` : ""}`,
       groupName: groupName.get(r.groupId) ?? "",
       createdAt: r.createdAt,
       read: !!r.readAt,

@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { Faces } from "../../components/Avatar";
+import { pendingFriends } from "../FriendQuestion";
+import { MyName } from "./MyName";
 import { GroupChrome } from "./GroupChrome";
 import { loadCalls, loadGroup } from "./data";
 import { GROUP_COLORS } from "@/lib/faces";
@@ -9,7 +11,7 @@ import { countdown } from "@/lib/when";
 /** Every group screen: the group header on top, the tab bar and "+ New" at the bottom. */
 export default async function GroupLayout({ children, params }: LayoutProps<"/groups/[id]">) {
   const { id } = await params;
-  const { group } = await loadGroup(id);
+  const { group, user } = await loadGroup(id);
   const { sections, nextLock } = await loadCalls(id);
   const turn = sections.turn.length;
   const tint = GROUP_COLORS[group.color];
@@ -42,11 +44,14 @@ export default async function GroupLayout({ children, params }: LayoutProps<"/gr
           </a>
         )}
       </header>
+      {group.mySelection && group.mySelection !== "locked" && (
+        <MyName key={group.mySelection.ref} groupId={id} name={group.me.displayName}
+          claim={group.mySelection.ref} choices={group.mySelection.choices} />
+      )}
       {children}
       <GroupChrome
         groupId={group.id}
-        members={group.members.map((m) => ({ userId: m.userId, displayName: m.displayName }))}
-        faces={group.faces}
+        members={[...group.members.filter((m) => m.userId !== user.id).map((m) => ({ userId: m.userId, displayName: m.displayName })), ...pendingFriends(group.pendingNames)]}
         turnCount={turn}
         season={newYearSeason(new Date())}
         paused={group.plan.frozen ? (group.plan.payerIsMe ? "you renew" : `${group.plan.payerName ?? "the admin"} renews`) : null}

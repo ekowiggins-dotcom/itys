@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
+import { callsForMember } from "@/server/call-views";
 import { deleteAccount } from "@/server/account";
 import type { User } from "@/server/auth";
 import { createCall, pick, type NewCall } from "@/server/calls";
@@ -69,12 +70,18 @@ describe("sharing results", () => {
     await expect(createShareLink(db, u.Bo, id, at(1))).rejects.toThrow(/once it has a result/);
   });
 
-  it("only lets the person a call is about share it", async () => {
+  it("keeps tagged results private even from the person tagged", async () => {
     const { u, groupId } = await group();
     const id = await settled(u, groupId, { text: "Will Bo finish the marathon?", subjectId: u.Bo.id }, [[u.Ada, "yes"], [u.Cem, "no"]], "yes");
-    await expect(createShareLink(db, u.Ada, id, at(29))).rejects.toThrow(/Only the person this call is about/);
-    const token = await createShareLink(db, u.Bo, id, at(29));
-    expect((await publicResult(db, token, null))?.sharerCalledIt).toBeNull(); // Bo couldn't pick
+    const [hidden] = await callsForMember(db, u.Bo, groupId, at(29));
+    expect(hidden).toMatchObject({
+      canHide: true, text: "", options: [], result: null, proposedResult: null, whoPicked: null,
+      rightCount: null, split: null, voteTally: null, canShare: false, canVote: false, canSettle: false,
+    });
+    expect((await callsForMember(db, u.Cem, groupId, at(29)))[0].result).toBe("yes");
+    for (const who of [u.Ada, u.Bo]) {
+      await expect(createShareLink(db, who, id, at(29))).rejects.toThrow(/stay in the group/);
+    }
   });
 
   it("only lets the person a 'who' call named share it", async () => {
