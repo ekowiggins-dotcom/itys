@@ -15,6 +15,7 @@
 import { and, asc, eq, inArray, isNotNull, isNull, lte } from "drizzle-orm";
 import type { User } from "./auth";
 import { callForUpdate } from "./calls";
+import { isProtectedSubject, type CallSubjects } from "./visibility";
 import { hashToken } from "./crypto";
 import { calls, members, picks, scores, votes } from "./db/schema";
 import type { Db, Tx } from "./db/types";
@@ -70,10 +71,10 @@ async function activeMemberIds(tx: Tx, groupId: string) {
  * Picks the settler. Neutral members first (didn't pick, didn't write the call), then pickers, then the author.
  * The subject never settles. Within a tier the order is a stable shuffle, so tests are repeatable.
  */
-export function chooseSettler(c: Pick<Call, "id" | "authorId" | "subjectId">, active: Set<string>, pickers: Set<string>) {
+export function chooseSettler(c: Pick<Call, "id" | "authorId"> & CallSubjects, active: Set<string>, pickers: Set<string>) {
   const author = c.authorId ?? "";
   const shuffle = (ids: string[]) => ids.sort((a, b) => hashToken(c.id + a).localeCompare(hashToken(c.id + b)));
-  const eligible = [...active].filter((id) => id !== c.subjectId);
+  const eligible = [...active].filter((id) => !isProtectedSubject(c, id));
   const neutral = shuffle(eligible.filter((id) => !pickers.has(id) && id !== author));
   const pickedOthers = shuffle(eligible.filter((id) => pickers.has(id) && id !== author));
   return neutral[0] ?? pickedOthers[0] ?? (eligible.includes(author) ? author : null);
@@ -121,7 +122,7 @@ async function finalize(tx: Tx, c: Call, result: string, reason: string, now: Da
 async function eligibleVoters(tx: Tx, c: Call) {
   const active = await activeMemberIds(tx, c.groupId);
   const rows = await tx.select({ userId: picks.userId }).from(picks).where(eq(picks.callId, c.id));
-  return new Set(rows.map((r) => r.userId).filter((id) => active.has(id) && id !== c.proposedBy && id !== c.subjectId));
+  return new Set(rows.map((r) => r.userId).filter((id) => active.has(id) && id !== c.proposedBy && !isProtectedSubject(c, id)));
 }
 
 export async function tallyVote(tx: Tx, c: Call) {
@@ -153,7 +154,7 @@ export async function advance(tx: Tx, c: Call, now: Date): Promise<Call> {
       if (t < c.lockAt.getTime() - REMINDER_BEFORE_LOCK_MS) return c;
       if (t < c.lockAt.getTime()) {
         const picked = await pickerIds(tx, c.id);
-        const waiting = (await groupMemberIds(tx, c.groupId, [c.subjectId])).filter((id) => !picked.includes(id));
+        const waiting = (await groupMemberIds(tx, c.groupId, [c.subjectId, ...c.previousSubjectIds])).filter((id) => !picked.includes(id));
         await emit(tx, { type: "lock_reminder", groupId: c.groupId, callId: c.id, userIds: waiting, now });
       }
       c = await save(tx, c, { remindedAt: now });
@@ -191,7 +192,7 @@ export async function proposeResult(db: Db, user: User, callId: string, answer: 
     c = await advance(tx, c, now);
     if (c.status !== "active") throw new AppError("conflict", "This call already has a result.");
     if (now < c.eventAt) throw new AppError("conflict", "The result can be entered once the event has happened.");
-    if (user.id === c.subjectId) throw new AppError("forbidden", "This call is about you, so someone else settles it.");
+    if (isProtectedSubject(c, user.id)) throw new AppError("forbidden", "This call is about you, so someone else settles it.");
     const active = await activeMemberIds(tx, c.groupId);
     const settlerGone = !c.settlerId || !active.has(c.settlerId);
     const graceOver = now.getTime() >= c.eventAt.getTime() + SETTLER_GRACE_MS;

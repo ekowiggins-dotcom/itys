@@ -5,10 +5,23 @@
  */
 import type { CallStatus } from "./db/schema";
 
-export type CallState = {
+export type CallSubjects = {
+  subjectId: string | null;
+  previousSubjectIds?: readonly string[];
+};
+
+/** The current friend gets a private card. Past holders of the name get no card or data. */
+export function isPreviousSubject(call: CallSubjects, userId: string) {
+  return userId !== call.subjectId && !!call.previousSubjectIds?.includes(userId);
+}
+
+export function isProtectedSubject(call: CallSubjects, userId: string) {
+  return userId === call.subjectId || isPreviousSubject(call, userId);
+}
+
+export type CallState = CallSubjects & {
   lockAt: Date;
   status: CallStatus;
-  subjectId: string | null;
   subjectPlaceId?: string | null;
   namedInvites?: boolean;
   /** Needed for sharing rules on "who" calls; optional elsewhere. */
@@ -54,7 +67,7 @@ export function isLocked(call: Pick<CallState, "lockAt">, now: Date) {
 const LIVE: CallStatus[] = ["active", "proposed", "disputed", "settled"];
 
 function sharerIsAllowed(call: CallState, userId: string) {
-  if (call.subjectId || call.subjectPlaceId) return false;
+  if (call.subjectId || call.subjectPlaceId || call.previousSubjectIds?.length) return false;
   if (call.kind === "member") return call.result === userId;
   return true;
 }
@@ -79,14 +92,15 @@ export function callInviteAllowed(call: CallState & { sharedBy: string; sharerIs
 
 /** List previews on group invites follow the same rules as individual invites. */
 export function listPreviewAllowed(call: CallState, now: Date) {
-  return call.moderation === "visible" && call.status === "active" && !isLocked(call, now) && !call.subjectId && !call.subjectPlaceId;
+  return call.moderation === "visible" && call.status === "active" && !isLocked(call, now) && !call.subjectId && !call.subjectPlaceId && !call.previousSubjectIds?.length;
 }
 
 export function callVisibility(call: CallState, viewer: Viewer, now: Date): CallVisibility {
-  const visible = viewer.isMember && viewer.userId !== null && call.moderation === "visible";
+  const { userId } = viewer;
+  const visible = viewer.isMember && userId !== null && call.moderation === "visible";
   const locked = isLocked(call, now);
-  const isSubject = visible && viewer.userId === call.subjectId;
-  const member = visible && !isSubject;
+  const isSubject = visible && userId === call.subjectId;
+  const member = visible && !isProtectedSubject(call, userId);
   const final = call.status === "settled" || call.status === "void";
 
   return {
@@ -98,7 +112,7 @@ export function callVisibility(call: CallState, viewer: Viewer, now: Date): Call
     canSeeWhoPicked: member && call.status === "settled",
     canSeeVoteTally: member && final,
     canPick: member && call.status === "active" && !locked,
-    canShare: member && call.status === "settled" && sharerIsAllowed(call, viewer.userId!),
+    canShare: member && call.status === "settled" && sharerIsAllowed(call, userId),
     canInvite: member && !call.namedInvites && listPreviewAllowed(call, now),
   };
 }

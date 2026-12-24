@@ -160,7 +160,13 @@ async function releaseSelection(tx: Tx, group: typeof groups.$inferSelect, targe
       .where(and(eq(members.groupId, groupId), eq(members.userId, target)));
   }
   // Include questions tagged after the guest joined. They still refer to the name other friends saw.
-  await tx.update(calls).set({ subjectPlaceId: place.id, subjectId: null })
+  // Remember the account in the same update that releases the tag, even for closed calls.
+  // Returning to a name and releasing it again must not create duplicate entries.
+  await tx.update(calls).set({
+    subjectPlaceId: place.id,
+    previousSubjectIds: sql`array_append(array_remove(${calls.previousSubjectIds}, ${calls.subjectId}), ${calls.subjectId})`,
+    subjectId: null,
+  })
     .where(and(eq(calls.groupId, groupId), eq(calls.subjectId, target)));
   await moveMemberOption(tx, groupId, target, place.id);
   await tx.delete(notifications).where(and(eq(notifications.groupId, groupId),
@@ -264,7 +270,7 @@ export async function invitePreview(db: Db, token: string, ip: string, user: Use
   // Past its free size without Pro (or paused): nobody new can join until whoever made the group subscribes.
   const needsPro = n < MAX_MEMBERS && !(await groupPlan(db, group.id, now)).canAddMember;
   const listCandidates = await db
-    .select({ text: calls.text, lockAt: calls.lockAt, list: calls.list, subjectPlaceId: calls.subjectPlaceId, authorId: calls.authorId, status: calls.status, moderation: calls.moderation, subjectId: calls.subjectId })
+    .select({ text: calls.text, lockAt: calls.lockAt, list: calls.list, subjectPlaceId: calls.subjectPlaceId, previousSubjectIds: calls.previousSubjectIds, authorId: calls.authorId, status: calls.status, moderation: calls.moderation, subjectId: calls.subjectId })
     .from(calls)
     .where(and(eq(calls.groupId, group.id), isNotNull(calls.list), eq(calls.status, "active"), eq(calls.moderation, "visible"), gt(calls.lockAt, now)))
     .orderBy(asc(calls.lockAt), asc(calls.createdAt));

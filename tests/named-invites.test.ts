@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { signUp, testDb } from "./helpers";
+import { deleteAccount } from "@/server/account";
 import { startWithCallList } from "@/server/call-lists";
 import { startWithFirstCall } from "@/server/first-call";
 import { callsForMember } from "@/server/call-views";
@@ -8,11 +9,11 @@ import { createCallInvite } from "@/server/call-invites";
 import { createShareLink } from "@/server/sharing";
 import { cancelJoinRequest, myJoinRequests, myNameResets } from "@/server/invite-places";
 import { correctMyName, adminSelections, resetSelection, claimInvite, adminJoinRequests, requestToJoin, reviewJoinRequest, pendingApprovals, addInviteName, addMember, adminInvites, groupForMember, invitePreview, joinGroup, leaveGroup, myGroups, resetInvite } from "@/server/groups";
-import { calls } from "@/server/db/schema";
+import { calls, notifications } from "@/server/db/schema";
 import { createCall, pick, unpick } from "@/server/calls";
-import { reportCall } from "@/server/moderation";
-import { inbox } from "@/server/notifications";
-import { proposeResult, runDueCalls } from "@/server/lifecycle";
+import { reportCall, reviewQueue } from "@/server/moderation";
+import { inbox, renderNotifications } from "@/server/notifications";
+import { disputeResult, proposeResult, runDueCalls, voteOnResult } from "@/server/lifecycle";
 import type { Db } from "@/server/db/types";
 
 let db: Db;
@@ -215,6 +216,82 @@ describe("reserved names and private votes", () => {
     expect((await groupForMember(db, leo, id)).me.displayName).toBe("Leo");
   });
 
+  it("keeps a released tag private through rejoin, reassignment, settlement and review", async () => {
+    const { id, host, shared, leo, maya, M, L, callIds: [secret, other] } = await setup();
+    await claimInvite(db, leo, shared, M.placeId, ip(), at(0));
+    const held = await db.select().from(notifications).where(eq(notifications.userId, leo.id));
+    const ref = (await adminSelections(db, host, id))[leo.id].ref;
+    await correctMyName(db, leo, id, ref, { placeId: L.placeId }, at(1));
+    const before = await callsForMember(db, leo, id, at(1));
+    expect(before.map(c => c.id)).toEqual([other]);
+    await expect(pick(db, leo, secret, "yes", at(1))).rejects.toMatchObject({ code: "not_found" });
+    await expect(reportCall(db, leo, secret, "about_me", at(1))).rejects.toMatchObject({ code: "not_found" });
+    // An invalid pick must not prevent correcting a genuine mistake.
+    expect((await groupForMember(db, leo, id)).mySelection).not.toBeNull();
+    await leaveGroup(db, leo, id, at(1));
+    await joinGroup(db, leo, shared, "", ip(), at(1));
+    await claimInvite(db, maya, shared, M.placeId, ip(), at(1));
+    expect((await callsForMember(db, leo, id, at(1))).map(c => c.id)).toEqual([other]);
+    expect((await callsForMember(db, host, id, at(1))).find(c => c.id === secret)).toMatchObject({
+      text: item.text, eligibleCount: 1, canPick: true,
+    });
+    await pick(db, host, secret, "yes", at(1));
+    await runDueCalls(db, at(2));
+    const [row] = await db.select().from(calls).where(eq(calls.id, secret));
+    expect(row.settlerId).toBe(host.id);
+    await expect(proposeResult(db, leo, secret, "no", at(3))).rejects.toMatchObject({ code: "not_found" });
+    await proposeResult(db, host, secret, "yes", at(3));
+    await expect(disputeResult(db, leo, secret, "no", at(3))).rejects.toMatchObject({ code: "not_found" });
+    await expect(voteOnResult(db, leo, secret, "no", at(3))).rejects.toMatchObject({ code: "not_found" });
+    await runDueCalls(db, at(28));
+    expect((await callsForMember(db, host, id, at(28))).find(c => c.id === secret)?.result).toBe("yes");
+    await leaveGroup(db, leo, id, at(29));
+    await joinGroup(db, leo, shared, "", ip(), at(29));
+    expect((await callsForMember(db, leo, id, at(29))).some(c => c.id === secret)).toBe(false);
+    expect((await callsForMember(db, maya, id, at(29))).find(c => c.id === secret))
+      .toMatchObject({ text: "", result: null, isAboutMe: true });
+    const pending = held.filter(r => r.callId === secret);
+    expect(pending.length).toBeGreaterThan(0);
+    expect(await renderNotifications(db, leo.id, pending.map(r => ({ ...r, type: "settled" })))).toEqual([]);
+    await expect(createShareLink(db, leo, secret, at(29))).rejects.toThrow();
+    await reportCall(db, maya, secret, "about_me", at(29));
+    expect(await reviewQueue(db, leo)).toEqual([]);
+  });
+
+  it("keeps a previously settled question hidden across repeated corrections", async () => {
+    const { host, id, shared, leo, M, L, callIds: [secret] } = await setup();
+    await pick(db, host, secret, "yes", at(1));
+    await runDueCalls(db, at(2));
+    await proposeResult(db, host, secret, "yes", at(3));
+    await runDueCalls(db, at(28));
+    await claimInvite(db, leo, shared, M.placeId, ip(), at(29));
+    for (const [index, place] of [L, M, L].entries()) {
+      const ref = (await adminSelections(db, host, id))[leo.id].ref;
+      await correctMyName(db, leo, id, ref, { placeId: place.placeId }, at(30 + index));
+      const card = (await callsForMember(db, leo, id, at(34))).find(c => c.id === secret);
+      if (place === M) expect(card).toMatchObject({ text: "", result: null, isAboutMe: true });
+      else expect(card).toBeUndefined();
+    }
+    const [saved] = await db.select().from(calls).where(eq(calls.id, secret));
+    expect(saved.previousSubjectIds).toEqual([leo.id]);
+    expect(saved.result).toBe("yes");
+  });
+
+  it("keeps each prior account private independently and clears only a deleted account", async () => {
+    const { host, maya, leo, id, shared, M, L, callIds: [secret] } = await setup();
+    await claimInvite(db, leo, shared, M.placeId, ip(), at(0));
+    const first = (await adminSelections(db, host, id))[leo.id].ref;
+    await correctMyName(db, leo, id, first, { placeId: L.placeId }, at(1));
+    await claimInvite(db, maya, shared, M.placeId, ip(), at(1));
+    const second = (await adminSelections(db, host, id))[maya.id].ref;
+    await resetSelection(db, host, id, maya.id, second, at(1));
+    const history = async () => (await db.select().from(calls).where(eq(calls.id, secret)))[0].previousSubjectIds;
+    expect(await history()).toEqual([leo.id, maya.id]);
+    await deleteAccount(db, maya, at(1));
+    expect(await history()).toEqual([leo.id]);
+    expect((await callsForMember(db, leo, id, at(1))).some(c => c.id === secret)).toBe(false);
+  });
+
   it("locks at the first successful answer, even for a stale form, a withdrawn pick, or a rejoin", async () => {
     const { host, leo, id, shared, M, L, callIds } = await setup();
     await claimInvite(db, leo, shared, M.placeId, ip(), at(0));
@@ -237,7 +314,7 @@ describe("reserved names and private votes", () => {
   });
 
   it("requires admin approval for an unlisted correction and rolls back invalid requests", async () => {
-    const { id, host, shared, leo, M } = await setup();
+    const { id, host, shared, leo, M, callIds } = await setup();
     await claimInvite(db, leo, shared, M.placeId, ip(), at(0));
     const ref = (await adminSelections(db, host, id))[leo.id].ref;
     await expect(correctMyName(db, leo, id, ref, { name: "Leo" }, at(1))).rejects.toThrow();
@@ -248,6 +325,7 @@ describe("reserved names and private votes", () => {
     expect(request).toMatchObject({ name: "Leon", admin: "Ada" });
     await reviewJoinRequest(db, host, id, request.id, "approve", at(1));
     expect((await groupForMember(db, leo, id)).me.displayName).toBe("Leon");
+    expect((await callsForMember(db, leo, id, at(1))).some(c => c.id === callIds[0])).toBe(false);
   });
 
   it("reopens just the mistaken selection, preserves other votes by name and reattaches private questions", async () => {
@@ -289,7 +367,7 @@ describe("reserved names and private votes", () => {
     const corrected = await callsForMember(db, leo, id, at(1));
     expect(corrected.find(c => c.id === callIds[1])?.myPick).toBe("yes");
     expect(corrected.find(c => c.id === aboutLeo)).toMatchObject({ text: "", isAboutMe: true, canPick: false });
-    expect(corrected.find(c => c.id === direct)?.text).toBe("Will Maya move?");
+    expect(corrected.some(c => c.id === direct || c.id === callIds[0])).toBe(false);
     await claimInvite(db, maya, shared, M.placeId, ip(), at(1));
     const real = await callsForMember(db, maya, id, at(1));
     for (const callId of [callIds[0], direct]) {

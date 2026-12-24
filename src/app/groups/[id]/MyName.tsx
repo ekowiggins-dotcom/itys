@@ -22,7 +22,7 @@ export function MyName({ groupId, name, claim, choices }: {
       <Sheet key={claim} title="Choose your name" open={open} onClose={() => setOpen(false)}>
         {(close) => (
           <div className="stack who-joins">
-            <p>Choose your own name to release <strong>{name}</strong>. After your first answer, only the admin can reset it.</p>
+            <p>Choose your own name to release <strong>{name}</strong>. Hidden questions and results stay hidden. After your first answer, only the admin can reset your name.</p>
             {choices.length > 0 ? (
               <ActionForm action={correctMyNameAction}>
                 {fields}
