@@ -117,7 +117,8 @@ describe("picking", () => {
     const v = await viewOf(bo, groupId, id, at(1));
     expect(v.isAboutMe).toBe(true);
     expect(v.canPick).toBe(false);
-    expect(v.eligibleCount).toBe(2);
+    expect(v).toMatchObject({ text: "", options: [], pickCount: null, canHide: true, canInvite: false });
+    expect(JSON.stringify(v)).not.toContain("pass the test");
   });
 
   it("stops people who left from picking", async () => {

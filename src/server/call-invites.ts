@@ -3,7 +3,7 @@
  * call and who has already picked (never what), taps their pick, signs in, and joins the group with that pick in.
  *
  * Rules (decided in visibility.ts, checked again on every view and every join):
- * - Only an open, visible call, shared by a current member. A call about a person only by that person.
+ * - Only an open, visible call, shared by a current member. Tagged questions stay in the group.
  * - The link shows the group's name and size, the call, its options and the names of who has picked. Nothing else.
  * - Joining goes through groups.addMember, so bans, the size cap and name clashes work as for the group invite.
  */
@@ -29,11 +29,12 @@ export async function createCallInvite(db: Db, user: User, callId: string, now =
   const [c] = await db.select().from(calls).where(eq(calls.id, callId));
   if (!c) throw notFound("Call");
   await requireMember(db, user, c.groupId);
-  if (!callVisibility(c, { userId: user.id, isMember: true }, now).canInvite) {
+  const [group] = await db.select({ namedInvites: groups.namedInvites }).from(groups).where(eq(groups.id, c.groupId));
+  if (!callVisibility({ ...c, namedInvites: group.namedInvites }, { userId: user.id, isMember: true }, now).canInvite) {
     throw new AppError(
       "forbidden",
-      c.subjectId && c.subjectId !== user.id
-        ? "Only the person this call is about can share it outside the group."
+      group.namedInvites ? "Use the group’s private invites." : c.subjectId || c.subjectPlaceId
+        ? "Questions about a friend stay in the group."
         : "You can invite with a call only while picks are open.",
     );
   }
@@ -66,8 +67,6 @@ export type CallInvitePreview = {
   pickers: string[];
   /** The viewer is already in the group (send them straight to it). */
   alreadyMember: boolean;
-  /** The viewer is the person the call is about, so they can join but not pick. */
-  isAboutViewer: boolean;
 };
 
 /** Loads an invite and its call, or null if the link doesn't (or no longer) work. */
@@ -82,7 +81,8 @@ async function load(db: Db | Tx, token: string, now: Date, lock = false) {
     .select({ name: members.displayName })
     .from(members)
     .where(and(eq(members.groupId, c.groupId), eq(members.userId, invite.createdBy), isNull(members.leftAt)));
-  if (!callInviteAllowed({ ...c, sharedBy: invite.createdBy, sharerIsMember: !!sharer }, now)) return null;
+  const [group] = await db.select({ namedInvites: groups.namedInvites }).from(groups).where(eq(groups.id, c.groupId));
+  if (!callInviteAllowed({ ...c, namedInvites: group.namedInvites, sharedBy: invite.createdBy, sharerIsMember: !!sharer }, now)) return null;
   return { call: c, sharerName: sharer!.name };
 }
 
@@ -134,7 +134,6 @@ export async function callInvitePreview(
     lockAt: c.lockAt,
     pickers: pickRows.map((p) => nameOf.get(p.userId)).filter((n): n is string => !!n),
     alreadyMember: !!user && nameOf.has(user.id),
-    isAboutViewer: !!user && c.subjectId === user.id,
   };
 }
 
@@ -163,6 +162,8 @@ export async function joinWithCallInvite(
     if (optionKey) {
       if (!c.options.some((o) => o.key === optionKey)) throw new AppError("invalid", "That isn't one of the options.");
       if (callVisibility(c, { userId: user.id, isMember: true }, now).canPick) {
+        await tx.update(members).set({ hasAnswered: true }).where(and(eq(members.groupId, c.groupId),
+          eq(members.userId, user.id), eq(members.hasAnswered, false)));
         await tx
           .insert(picks)
           .values({ callId: c.id, userId: user.id, optionKey, updatedAt: now })

@@ -1,6 +1,10 @@
 import { leaveGroupAction, resetInviteAction } from "../../../actions";
 import { ActionForm, Submit } from "../../../ui";
 import { loadGroup } from "../data";
+import { adminInvites, adminJoinRequests, adminSelections } from "@/server/groups";
+import Link from "next/link";
+import { SetupSteps } from "../../SetupSteps";
+import { GroupLink, NamedInvites } from "./NamedInvites";
 import { InviteShare } from "../InviteShare";
 import { PlanNotice } from "../PlanNotice";
 import { MemberRow, RemovedRow } from "../MemberRow";
@@ -9,7 +13,7 @@ import { blockedIds, removedMembers } from "@/server/moderation";
 import { appOrigin } from "@/server/session";
 
 /** The Group tab: people, inviting, and leaving. */
-export default async function GroupTab({ params }: PageProps<"/groups/[id]/group">) {
+export default async function GroupTab({ params, searchParams }: PageProps<"/groups/[id]/group">) {
   const { id } = await params;
   const { user, group } = await loadGroup(id);
   const db = await getDb();
@@ -17,15 +21,22 @@ export default async function GroupTab({ params }: PageProps<"/groups/[id]/group
   const removed = await removedMembers(db, user, id);
   const inviteLink = group.inviteToken ? `${await appOrigin()}/join/${group.inviteToken}` : null;
   const isAdmin = group.me.role === "admin";
+  const inviting = isAdmin && (await searchParams).invite === "1";
+  const selections = isAdmin && group.namedInvites ? await adminSelections(db, user, id) : {};
 
   return (
     <>
       <PlanNotice plan={group.plan} place="group" />
-      {inviteLink && (
+      {inviting && <SetupSteps step={3} />}
+      {inviteLink && group.namedInvites && (
+        <NamedInvites groupId={id} groupName={group.name} url={inviteLink} places={await adminInvites(db, user, id)} requests={await adminJoinRequests(db, user, id)} />
+      )}
+      {inviteLink && !group.namedInvites && (
         <section className="card invite-card">
           <h2>Invite friends</h2>
           <p className="muted small">Anyone with the link can join. Make a new link to stop the old one working.</p>
-          <InviteShare url={inviteLink} groupName={group.name} />
+          {inviting ? <GroupLink url={inviteLink} message={`Join ${group.name} on Who’ll and make your picks. ${inviteLink}`} />
+            : <InviteShare url={inviteLink} groupName={group.name} />}
           <ActionForm action={resetInviteAction} className="row">
             <input type="hidden" name="groupId" value={group.id} />
             <Submit variant="secondary">Make a new link</Submit>
@@ -33,6 +44,7 @@ export default async function GroupTab({ params }: PageProps<"/groups/[id]/group
         </section>
       )}
 
+      {inviting && <Link className="btn secondary" href={`/groups/${id}`}>Go to questions →</Link>}
       <h2 className="section-title">
         People{" "}
         <span className="count neutral">
@@ -41,6 +53,8 @@ export default async function GroupTab({ params }: PageProps<"/groups/[id]/group
         </span>
       </h2>
       <div className="card">
+        {group.mySelection === "locked" && <p className="small muted">You’ve answered as <strong>{group.me.displayName}</strong>. To change your name, ask the group admin to reset it.</p>}
+        {Object.keys(selections).length > 0 && <p className="small muted">Wrong name? Reset just that friend. They can choose again in Groups or reopen the same link.</p>}
         <ul className="list">
           {group.members.map((m) => (
             <MemberRow
@@ -51,6 +65,7 @@ export default async function GroupTab({ params }: PageProps<"/groups/[id]/group
               isMe={m.userId === user.id}
               isAdmin={m.role === "admin"}
               viewerIsAdmin={isAdmin}
+              selection={selections[m.userId]}
               blocked={blocked.has(m.userId)}
               color={group.faces[m.userId]}
             />

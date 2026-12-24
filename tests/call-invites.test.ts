@@ -102,12 +102,12 @@ describe("call invites", () => {
     await expect(joinWithCallInvite(db, u.Fehmi, token, "Fehmi", u.Burcu.id, ip(), at(3))).rejects.toThrow(/removed you/);
   });
 
-  it("calls about a person can only be shared by that person", async () => {
+  it("tagged questions cannot be shared, even by the friend", async () => {
     const { u, groupId } = await crew();
     const about = await createCall(db, u.Egemen, groupId, { text: "Will Burcu catch the bouquet?", kind: "yes_no", subjectId: u.Burcu.id, lockAt: at(48), eventAt: at(50) }, T0);
-    await expect(createCallInvite(db, u.Fehmi, about, at(1))).rejects.toThrow(/Only the person this call is about/);
-    const token = await createCallInvite(db, u.Burcu, about, at(1));
-    expect((await callInvitePreview(db, token, null, null, at(2)))!.text).toBe("Will Burcu catch the bouquet?");
+    for (const who of [u.Fehmi, u.Burcu]) {
+      await expect(createCallInvite(db, who, about, at(1))).rejects.toThrow(/stay in the group/);
+    }
   });
 
   it("ignores made-up tokens", async () => {

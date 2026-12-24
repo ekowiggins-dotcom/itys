@@ -9,7 +9,7 @@ import { ShareLink } from "../../ui";
  * the group's invite link. WhatsApp first (where group chats live), the phone's share sheet as the other way.
  * `auto`: how they chose to send on the last step of making the list, so it opens without another tap.
  */
-export function SendList({ groupId, url, text, name, auto }: { groupId: string; url: string; text: string; name: string; auto: "whatsapp" | "share" | null }) {
+export function SendList({ groupId, url, text, name, auto }: { groupId: string; url: string; text: string; name: string | null; auto: "whatsapp" | "share" | null }) {
   const [share, setShare] = useState(auto === "share" ? 1 : 0);
   const whatsapp = `https://wa.me/?text=${encodeURIComponent(`${text} ${url}`)}`;
 
@@ -29,9 +29,9 @@ export function SendList({ groupId, url, text, name, auto }: { groupId: string; 
   return (
     <div className="card send-call">
       <p>
-        <strong>{auto ? `Your ${name} list is live 🎉` : "It’s just you so far"}</strong>
+        <strong>{!name ? "Invite your friends" : auto ? `Your ${name} list is live 🎉` : "It’s just you so far"}</strong>
         <br />
-        Send it to the group chat. Friends join, pick in secret, and each of them becomes an answer too.
+        {name ? "Share the list with your group chat. Everyone answers in secret until picks close." : "This link lets friends join your group. Your drafts stay private."}
       </p>
       <a href={whatsapp} className="btn whatsapp" target="_blank" rel="noreferrer">
         Invite on WhatsApp

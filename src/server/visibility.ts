@@ -9,6 +9,8 @@ export type CallState = {
   lockAt: Date;
   status: CallStatus;
   subjectId: string | null;
+  subjectPlaceId?: string | null;
+  namedInvites?: boolean;
   /** Needed for sharing rules on "who" calls; optional elsewhere. */
   kind?: "yes_no" | "choice" | "member";
   result?: string | null;
@@ -23,6 +25,8 @@ export type Viewer = {
 };
 
 export type CallVisibility = {
+  /** Only the existence of a call about you, with a one-tap hide action. */
+  canSeePlaceholder: boolean;
   /** The call's text and options. */
   canSeeCall: boolean;
   /** How many people have picked ("4 of 6 picked"), never which answers. */
@@ -37,15 +41,8 @@ export type CallVisibility = {
   canSeeVoteTally: boolean;
   /** Whether this viewer may pick or change their pick right now. */
   canPick: boolean;
-  /**
-   * Whether this viewer may make a public link to the call's result. Only settled calls, and a call about a
-   * person can only be shared by that person (for "who" calls: the person who turned out to be the answer).
-   */
+  /** A public result or invite must never expose a tagged question. */
   canShare: boolean;
-  /**
-   * Whether this viewer may share the call as an invite: whoever opens it can pick and join the group. Only while
-   * picks are open, and a call about a person only by that person (it shows the call to people outside the group).
-   */
   canInvite: boolean;
 };
 
@@ -57,7 +54,7 @@ export function isLocked(call: Pick<CallState, "lockAt">, now: Date) {
 const LIVE: CallStatus[] = ["active", "proposed", "disputed", "settled"];
 
 function sharerIsAllowed(call: CallState, userId: string) {
-  if (call.subjectId) return call.subjectId === userId;
+  if (call.subjectId || call.subjectPlaceId) return false;
   if (call.kind === "member") return call.result === userId;
   return true;
 }
@@ -77,30 +74,31 @@ export function publicShareAllowed(call: CallState & { sharedBy: string; sharerI
  * what). Only while picks are open, the call is visible and the member who shared it is still in the group.
  */
 export function callInviteAllowed(call: CallState & { sharedBy: string; sharerIsMember: boolean }, now: Date) {
-  return (
-    call.moderation === "visible" &&
-    call.status === "active" &&
-    !isLocked(call, now) &&
-    call.sharerIsMember &&
-    (!call.subjectId || call.subjectId === call.sharedBy)
-  );
+  return !call.namedInvites && call.sharerIsMember && listPreviewAllowed(call, now);
+}
+
+/** List previews on group invites follow the same rules as individual invites. */
+export function listPreviewAllowed(call: CallState, now: Date) {
+  return call.moderation === "visible" && call.status === "active" && !isLocked(call, now) && !call.subjectId && !call.subjectPlaceId;
 }
 
 export function callVisibility(call: CallState, viewer: Viewer, now: Date): CallVisibility {
-  const member = viewer.isMember && viewer.userId !== null && call.moderation === "visible";
+  const visible = viewer.isMember && viewer.userId !== null && call.moderation === "visible";
   const locked = isLocked(call, now);
-  const isSubject = member && viewer.userId === call.subjectId;
+  const isSubject = visible && viewer.userId === call.subjectId;
+  const member = visible && !isSubject;
   const final = call.status === "settled" || call.status === "void";
 
   return {
+    canSeePlaceholder: isSubject && call.status !== "cancelled",
     canSeeCall: member,
     canSeePickCount: member && call.status !== "cancelled",
-    canSeeOwnPick: member && !isSubject,
+    canSeeOwnPick: member,
     canSeeSplit: member && LIVE.includes(call.status) && locked,
     canSeeWhoPicked: member && call.status === "settled",
     canSeeVoteTally: member && final,
-    canPick: member && !isSubject && call.status === "active" && !locked,
+    canPick: member && call.status === "active" && !locked,
     canShare: member && call.status === "settled" && sharerIsAllowed(call, viewer.userId!),
-    canInvite: member && call.status === "active" && !locked && (!call.subjectId || isSubject),
+    canInvite: member && !call.namedInvites && listPreviewAllowed(call, now),
   };
 }

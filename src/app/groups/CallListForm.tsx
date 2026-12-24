@@ -1,210 +1,232 @@
 "use client";
 
-import { useActionState, useEffect, useState } from "react";
+import { useActionState, useEffect, useId, useRef, useState } from "react";
 import { callListAction } from "../actions";
 import { TimeZoneInput } from "../ui";
-import { listName, newYearList, stageTimes, STAGES, type ListStage, type NewYearSeason } from "@/lib/season";
+import { listName, MAX_LIST, MIN_LIST, newYearList, stageTimes, STAGES, type ListStage, type NewYearSeason } from "@/lib/season";
+import type { Roster } from "./NameList";
+import { friendFields, pendingFriends, type Friend } from "./FriendQuestion";
+import { answerLabel, dateLabel, endTime, ListQuestionEditor, type Question } from "./ListQuestionEditor";
 
-type Row = { text: string; stage: ListStage; on: boolean };
-/** As many questions as one list takes (call-lists.ts). */
-const MAX = 10;
+type Row = Question & { on: boolean; custom?: boolean };
+type Tab = "night" | "later";
+const stages = ["night", "january", "year", "custom"] as const;
+const sectionOf = (q: Question) => q.dates ? "custom" : q.stage;
+const titleOf = (s: ListStage | "custom") => s === "custom" ? "Custom dates" : STAGES[s].title;
+const inTab = (row: Row, tab: Tab) => (row.stage === "night") === (tab === "night");
 
-const Tick = () => (
-  <span className="tick" aria-hidden="true">
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M5 12.5l4.5 4.5L19 7.5" />
-    </svg>
-  </span>
-);
+function Tick() {
+  return (
+    <span className="tick" aria-hidden="true">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M5 12.5l4.5 4.5L19 7.5" />
+      </svg>
+    </span>
+  );
+}
 
-/**
- * The New Year list, step by step: pick the New Year's Eve questions, then the ones for the year ahead, then
- * (first run, no groupId) name the group and send the list to friends. Questions are ticked on and off with a tap,
- * and "Add your own" is always in reach above the Next button.
- */
-export function CallListForm({ season, groupId, onDone }: { season: NewYearSeason; groupId?: string; onDone?: (message: string) => void }) {
+/** Both tabs edit the same list. Only the final review can post it or create a group. */
+export function CallListForm({ season, groupId, friends: members = [], roster, onDone, onSingle }: {
+  season: NewYearSeason;
+  groupId?: string;
+  friends?: Friend[];
+  roster?: Roster;
+  onDone?: (message: string) => void;
+  onSingle?: () => void;
+}) {
+  const names = roster?.names ?? [];
+  const friends = [...members, ...pendingFriends(names)];
   const [state, action, pending] = useActionState(callListAction, undefined);
-  // "Now" is read once, when the form opens: which stages are still open, and their times on this phone.
   const [now] = useState(() => new Date());
-  const [rows, setRows] = useState<Row[]>(() => newYearList(season, now).map((q) => ({ ...q })));
+  const [rows, setRows] = useState<Row[]>(() => newYearList(season, now).map((q) => ({ ...q, kind: "member" })));
   const hasNight = !!stageTimes("night", season, now);
-  const later = (["january", "year"] as ListStage[]).filter((s) => stageTimes(s, season, now));
-  const steps = [...(hasNight ? (["night"] as const) : []), "later" as const, ...(groupId ? [] : (["group"] as const))];
-  const [at, setAt] = useState(0);
-  const step = steps[at];
-  const [adding, setAdding] = useState(false);
-  const [draft, setDraft] = useState("");
-  const [draftStage, setDraftStage] = useState<ListStage>(later[0] ?? "night");
-
-  const chosen = rows.filter((r) => r.on);
-  const items = chosen.map((r) => {
-    const t = stageTimes(r.stage, season, now)!;
-    return { text: r.text, lockAt: t.lock.toISOString(), eventAt: t.event.toISOString() };
-  });
-  const full = chosen.length >= MAX;
-  const toggle = (text: string) => setRows((list) => list.map((r) => (r.text === text ? { ...r, on: r.on ? false : !full } : r)));
-  const add = () => {
-    const text = draft.trim();
-    if (text.length < 5 || rows.some((r) => r.text.toLowerCase() === text.toLowerCase())) return;
-    setRows((list) => [...list, { text, stage: step === "night" ? "night" : draftStage, on: !full }]);
-    setDraft("");
-    setAdding(false);
-  };
-  const go = (n: number) => {
-    setAdding(false);
-    setAt(n);
-  };
+  const [tab, setTab] = useState<Tab>(hasNight ? "night" : "later");
+  const [editor, setEditor] = useState<{ row?: Row } | null>(null);
+  const [review, setReview] = useState(false);
+  const id = useId();
+  const start = useRef<HTMLDivElement>(null);
+  const [savedRow, setSavedRow] = useState<Row | null>(null);
+  const savedButton = useRef<HTMLButtonElement>(null);
+  const night = tab === "night";
+  const chosen = stages.flatMap((stage) => rows.filter((r) => r.on && sectionOf(r) === stage));
+  const full = chosen.length >= MAX_LIST;
+  const count = `${chosen.length} ${chosen.length === 1 ? "question" : "questions"} on your list`;
+  const selected = (key: Tab) => chosen.filter((r) => inTab(r, key)).length;
 
   useEffect(() => {
     if (state?.ok) onDone?.(state.ok);
   }, [state, onDone]);
 
-  const stageList = (stage: ListStage) => (
-    <div className="stack call-list-stage" role="group" aria-label={STAGES[stage].title}>
-      {rows
-        .filter((r) => r.stage === stage)
-        .map((r) => (
-          <button key={r.text} type="button" className="call-list-q" aria-pressed={r.on} onClick={() => toggle(r.text)}>
-            <Tick />
-            <span>{r.text}</span>
-          </button>
-        ))}
-    </div>
+  // Bring the next screen into view even when opened from the bottom of the long list in a sheet.
+  const showTop = () => start.current?.scrollIntoView({ block: "nearest" });
+  const toggle = (row: Row) => setRows(rows.map((r) => r === row ? { ...r, on: !r.on } : r));
+  const save = (question: Question) => {
+    const updated = { ...question, on: editor?.row?.on ?? true, custom: true };
+    setRows(editor?.row ? rows.map((r) => r === editor.row ? updated : r) : [updated, ...rows]);
+    setSavedRow(updated);
+    setEditor(null);
+  };
+
+  // Whole-year questions sit below January. Show the saved row even on short screens.
+  useEffect(() => {
+    savedButton.current?.focus({ preventScroll: true });
+    savedButton.current?.scrollIntoView({ block: "center" });
+  }, [savedRow]);
+
+  const tabButton = (key: Tab, title: string) => (
+    <button
+      id={`${id}-${key}`}
+      role="tab"
+      type="button"
+      aria-label={`${title}, ${selected(key)} selected`}
+      aria-controls={`${id}-panel-${key}`}
+      aria-selected={tab === key}
+      tabIndex={tab === key ? 0 : -1}
+      onClick={() => setTab(key)}
+      onKeyDown={(e) => {
+        if (!["ArrowLeft", "ArrowRight", "End", "Home"].includes(e.key)) return;
+        e.preventDefault();
+        const next = e.key === "End" ? "later" : e.key === "Home" ? "night" : night ? "later" : "night";
+        setTab(next);
+        document.getElementById(`${id}-${next}`)?.focus();
+      }}
+    >
+      {title} <span aria-hidden="true">{selected(key)}</span>
+    </button>
   );
-  const last = at === steps.length - 1;
-  const error = state?.error && (
-    <p className="error" role="alert">
-      {state.error}
-    </p>
+
+  const panel = (key: Tab) => (
+    <div key={key} hidden={key !== tab} role={hasNight ? "tabpanel" : undefined} id={`${id}-panel-${key}`} aria-labelledby={hasNight ? `${id}-${key}` : undefined}>
+      <div className="call-list-line">
+        <p className="muted small">{key === "night" ? STAGES.night.closes : STAGES.year.closes}</p>
+        <button type="button" className="link" disabled={!selected(key)}
+          onClick={() => setRows(rows.map((r) => inTab(r, key) ? { ...r, on: false } : r))}>
+          {hasNight ? "Clear tab" : "Clear all"}
+        </button>
+      </div>
+      {stages.filter((s) => rows.some((r) => inTab(r, key) && sectionOf(r) === s)).map((stage) => (
+        <div key={stage} role="group" aria-label={titleOf(stage)} className="call-list-stage">
+          {stage !== "night" && (
+            <>
+              <h3 className="call-list-stage-title">{titleOf(stage)}</h3>
+              {stage !== "custom" && <p className="muted small">{STAGES[stage].known}.</p>}
+            </>
+          )}
+          {rows.filter((r) => inTab(r, key) && sectionOf(r) === stage).map((row) => (
+            <div key={row.text} className="call-list-row">
+              <button
+                ref={row === savedRow ? savedButton : undefined}
+                type="button"
+                className="call-list-q"
+                aria-pressed={row.on}
+                disabled={full && !row.on}
+                onClick={() => toggle(row)}
+              >
+                <Tick />
+                <span>{row.text}{row.custom && <small>{answerLabel(row, friends)}</small>}{row.dates && <small>{dateLabel(row.dates)}</small>}</span>
+              </button>
+              {row.custom && (
+                <button type="button" className="link" aria-label={`Edit ${row.text}`} onClick={() => setEditor({ row })}>Edit</button>
+              )}
+            </div>
+          ))}
+        </div>
+      ))}
+    </div>
   );
 
   return (
-    <form action={action} className="call-list">
-      {groupId ? <input type="hidden" name="groupId" value={groupId} /> : <TimeZoneInput />}
-      <input type="hidden" name="items" value={JSON.stringify(items)} />
-      <input type="hidden" name="list" value={listName(season)} />
-      <div className="call-list-steps" role="img" aria-label={`Step ${at + 1} of ${steps.length}`}>
-        {steps.map((s, i) => (
-          <i key={s} className={i <= at ? "on" : undefined} />
-        ))}
-      </div>
-      {at > 0 && (
-        <button type="button" className="link call-list-back" onClick={() => go(at - 1)}>
-          ← Back
-        </button>
-      )}
-
-      {step === "night" && (
-        <>
-          <h2 className="call-list-title">First, New Year’s Eve</h2>
-          <p className="muted small">Tap the questions you want. Everyone answers by picking one of you, in secret. Picks close at 21:00 on the 31st.</p>
-          {stageList("night")}
-        </>
-      )}
-      {step === "later" && (
-        <>
-          <h2 className="call-list-title">{hasNight ? "Now the year ahead" : "Pick your questions"}</h2>
-          <p className="muted small">These stay open until 6 January, so friends who join late can still pick.</p>
-          {later.map((stage) => (
-            <div key={stage}>
-              <h3 className="call-list-stage-title">{STAGES[stage].title}</h3>
-              <p className="muted small">{STAGES[stage].known}</p>
-              {stageList(stage)}
+    <>
+      <div ref={start} />
+      {editor ? (
+        <ListQuestionEditor
+          initial={editor.row}
+          season={season}
+          now={now}
+          friends={friends}
+          night={night}
+          taken={rows.filter((r) => r !== editor.row).map((r) => r.text)}
+          onSave={save}
+          onCancel={() => { setEditor(null); showTop(); }}
+        />
+      ) : !review ? (
+        <div className="call-list">
+          {roster && (
+            <>
+              <button type="button" className="link edit-roster" onClick={() => roster.onEdit(rows.flatMap((q) => friendFields(q.subjectId).reservedName ?? []))}>← Edit group</button>
+              <h1 className="call-list-h1">Questions for <span>{roster.groupName}</span></h1>
+            </>
+          )}
+          <p>
+            {hasNight ? "Use one tab or both. " : ""}Tap to <strong>add or remove questions</strong>, or write your own.
+            Set a custom end date when you write one.
+          </p>
+          {hasNight && (
+            <div className="segmented call-list-tabs" role="tablist" aria-label="Question periods">
+              {tabButton("night", STAGES.night.title)}
+              {tabButton("later", String(season.year))}
             </div>
-          ))}
-        </>
-      )}
-      {/* Kept in the page on every step so the group's name is sent with the form. */}
-      <div hidden={step !== "group"}>
-        <h2 className="call-list-title">Who’s it for?</h2>
-        <p className="muted small">Name your group, then send the list to the group chat.</p>
-        {!groupId && (
-          <>
-            <input aria-label="Group name" type="text" name="groupName" required minLength={2} maxLength={40} placeholder="Flat 4B, Uni crew, Family…" />
-          </>
-        )}
-        <div className="card call-list-summary">
-          {(["night", "january", "year"] as ListStage[])
-            .filter((s) => chosen.some((r) => r.stage === s))
-            .map((s) => (
-              <p key={s}>
-                <strong>{STAGES[s].title}</strong>
-                {chosen
-                  .filter((r) => r.stage === s)
-                  .map((r) => (
-                    <span key={r.text}>{r.text}</span>
-                  ))}
-              </p>
-            ))}
-        </div>
-      </div>
-
-      <div className="call-list-foot">
-        {step !== "group" &&
-          (adding ? (
-            <div className="card call-list-add">
-              <label htmlFor="ownQuestion">Your question</label>
-              <input
-                id="ownQuestion"
-                type="text"
-                value={draft}
-                maxLength={200}
-                placeholder="Who’ll …?"
-                autoFocus
-                onChange={(e) => setDraft(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key !== "Enter") return;
-                  e.preventDefault();
-                  add();
-                }}
-              />
-              {step === "later" && later.length > 1 && (
-                <div className="segmented" role="radiogroup" aria-label="When you find out">
-                  {later.map((s) => (
-                    <button key={s} type="button" role="radio" aria-checked={draftStage === s} onClick={() => setDraftStage(s)}>
-                      {STAGES[s].title}
-                    </button>
-                  ))}
-                </div>
-              )}
-              <div className="row">
-                <button type="button" onClick={add}>
-                  Add
-                </button>
-                <button type="button" className="secondary" onClick={() => setAdding(false)}>
-                  Cancel
-                </button>
-              </div>
-            </div>
-          ) : (
-            <button type="button" className="call-list-own" onClick={() => setAdding(true)}>
+          )}
+          {hasNight && panel("night")}
+          {panel("later")}
+          <div className="call-list-foot">
+            <button type="button" className="call-list-own" disabled={full} onClick={() => setEditor({})}>
               + Add your own
             </button>
-          ))}
-        <p className="muted small call-list-count">
-          {full ? `That’s the most a list takes (${MAX}).` : `${chosen.length} ${chosen.length === 1 ? "question" : "questions"} on your list`}
-        </p>
-        {/* Keys: a Next button must never turn into a submit button mid-tap, or the tap would post the list. */}
-        {!last ? (
-          <button key="next" type="button" disabled={chosen.length === 0} onClick={() => go(at + 1)}>
-            {steps[at + 1] === "later" ? "Next: the year ahead" : "Next: invite your friends"}
-          </button>
-        ) : groupId ? (
-          <button key="post" type="submit" disabled={pending || chosen.length < 2}>
-            {pending ? "…" : `Post our ${season.year} list`}
-          </button>
-        ) : (
-          <>
-            <button key="whatsapp" type="submit" name="via" value="whatsapp" className="whatsapp" disabled={pending || chosen.length < 2}>
-              {pending ? "…" : "Invite on WhatsApp"}
+            <p className="muted small call-list-count" role="status">
+              {full ? `${MAX_LIST} questions. Remove one to add another.` : chosen.length < MIN_LIST ? `Choose at least ${MIN_LIST} questions to continue.` : count}
+            </p>
+            <button type="button" disabled={chosen.length < MIN_LIST} onClick={() => { setReview(true); showTop(); }}>
+              Review questions →
             </button>
-            <button key="share" type="submit" name="via" value="share" className="link" disabled={pending || chosen.length < 2}>
-              Send another way
-            </button>
-          </>
-        )}
-        {error}
-      </div>
-    </form>
+          </div>
+          {onSingle && <button type="button" className="link call-list-else" onClick={onSingle}>Make one call of my own instead</button>}
+        </div>
+      ) : (
+        <form action={action} className="call-list">
+          {groupId ? <input type="hidden" name="groupId" value={groupId} /> : <TimeZoneInput />}
+          {names.map((n) => <input type="hidden" name="friendName" value={n} key={n} />)}
+          <input type="hidden" name="items" value={JSON.stringify(chosen.map(({ text, kind, options, stage, dates, subjectId, needsFriend }) => {
+            const times = dates ? { lock: new Date(dates.close), event: endTime(dates.end) } : stageTimes(stage, season, now)!;
+            return { text, kind, options, ...friendFields(subjectId), needsFriend, lockAt: times.lock.toISOString(), eventAt: times.event.toISOString() };
+          }))} />
+          <input type="hidden" name="list" value={listName(season)} />
+          <div className="call-list-line">
+            <button type="button" className="link" disabled={pending} onClick={() => { setReview(false); showTop(); }}>← Edit questions</button>
+            <span className="small muted">{count}</span>
+          </div>
+          {roster && (
+            <>
+              <input type="hidden" name="groupName" value={roster.groupName} />
+              <h1 className="call-list-h1">Review <span>{roster.groupName}</span></h1>
+              <p className="small muted">{names.length ? `Inviting ${names.join(", ")}. ` : ""}Your invite link is next.</p>
+            </>
+          )}
+          {chosen.some((q) => q.needsFriend) && (
+            <p className="small draft-note">Questions about a friend stay private until they join and you select their name. The others go live right away.</p>
+          )}
+          <div className="card call-list-summary">
+            {stages.map((stage) => {
+              const questions = chosen.filter((r) => sectionOf(r) === stage);
+              return questions.length > 0 && (
+                <div key={stage}>
+                  <h3>{titleOf(stage)}</h3>
+                  {stage !== "custom" && <p className="small muted">{STAGES[stage].closes}</p>}
+                  {questions.map((q) => <p key={q.text}>{q.text}<small>{answerLabel(q, friends)}</small>{q.dates && <small>{dateLabel(q.dates)}</small>}</p>)}
+                </div>
+              );
+            })}
+          </div>
+          <div className="call-list-foot">
+            {state?.error && <p className="error" role="alert">{state.error}</p>}
+            {groupId ? (
+              <button type="submit" disabled={pending}>{pending ? "Posting…" : `Post our ${season.year} list`}</button>
+            ) : (
+              <button type="submit" disabled={pending}>{pending ? "Creating…" : "Continue to invites →"}</button>
+            )}
+          </div>
+        </form>
+      )}
+    </>
   );
 }

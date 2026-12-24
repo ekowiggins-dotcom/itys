@@ -43,12 +43,34 @@ function stageChip(call: CallView, t: Times): { text: string; tone?: "soon" | "l
   return { text: `Result ${t.event}` };
 }
 
+/** The only props sent to the tagged friend's card are the two IDs needed to hide it. */
+export function PrivateCallCard({ groupId, callId }: { groupId: string; callId: string }) {
+  const [state, action, pending] = useActionState(callAction, undefined);
+  return (
+    <div id={`call-${callId}`} className="card call private-call">
+      <div className="private-ink" aria-hidden="true"><i /><i /><i /><i /></div>
+      <div className="private-notice">
+        <div className="peek-eyes" aria-hidden="true"><i /><i /></div>
+        <h3>It’s about youuu</h3>
+        <p>You can’t answer. The question, votes and result are hidden from you.</p>
+      </div>
+      <form action={action}>
+        <input type="hidden" name="groupId" value={groupId} />
+        <input type="hidden" name="callId" value={callId} />
+        <button className="link" name="op" value="hide" disabled={pending}>Hide this call</button>
+        {state?.error && <p className="error" role="alert">{state.error}</p>}
+      </form>
+    </div>
+  );
+}
+
 export function CallCard({
   call,
   groupId,
   times,
   faces,
   turn = false,
+  inRound = false,
 }: {
   call: CallView;
   groupId: string;
@@ -57,13 +79,14 @@ export function CallCard({
   faces: Record<string, string>;
   /** Highlight as the thing to do next. */
   turn?: boolean;
+  inRound?: boolean;
 }) {
   const [state, action, pending] = useActionState(callAction, undefined);
   const chip = stageChip(call, times);
   const won = call.status === "settled" && !!call.counted && (call.myPoints ?? 0) > 0;
   const [menuOpen, setMenuOpen] = useState(false);
   const [disputeOpen, setDisputeOpen] = useState(false);
-  const hasMenu = (call.canPick && !!call.myPick) || call.canCancel || call.canShare || call.canHide || call.canReport;
+  const hasMenu = (call.canPick && !!call.myPick) || call.canCancel || call.canShare || call.canReport;
   const total = call.split ? Object.values(call.split).reduce((a, b) => a + b, 0) : 0;
   const labelOf = (key: string | null) =>
     key === VOID ? "Called off (didn't happen or unclear)" : (call.options.find((o) => o.key === key)?.label ?? "");
@@ -127,15 +150,6 @@ export function CallCard({
                 </button>
               </form>
             )}
-            {call.canHide && (
-              <form action={action}>
-                {hidden}
-                <button type="submit" name="op" value="hide" className="menu-item">
-                  This is about me: hide it
-                  <span className="small muted">Nobody sees it while it&apos;s reviewed.</span>
-                </button>
-              </form>
-            )}
             {call.canCancel && (
               <form action={action}>
                 {hidden}
@@ -178,9 +192,9 @@ export function CallCard({
         </Sheet>
       )}
       <p className="call-text">{call.text}</p>
-      {call.subject && <p className="muted small">About {call.isAboutMe ? "you" : call.subject}</p>}
-      {call.canPick && !call.myPick && (
-        <Tip id="pick">Make your pick. Picks stay secret until they close, then everyone sees the split.</Tip>
+      {call.subject && <p className="muted small">About {call.subject}</p>}
+      {!inRound && call.canPick && !call.myPick && (
+        <Tip id="pick">Make your pick. Picks stay secret until they close, then you’ll see the split.</Tip>
       )}
 
       {call.kind === "member" ? (
@@ -255,9 +269,12 @@ export function CallCard({
       )}
 
       <p className="muted small">
-        {call.isAboutMe ? "This call is about you, so you can't pick. " : ""}
-        {call.pickCount !== null && `${call.pickCount} of ${call.eligibleCount} picked`}
-        {!call.locked && call.pickCount !== null && " · the split shows when picks close"}
+        {inRound ? "Tap to pick. Your answer stays secret until picks close." : (
+          <>
+            {call.pickCount !== null && `${call.pickCount} of ${call.eligibleCount} picked`}
+            {!call.locked && call.pickCount !== null && " · the split shows when picks close"}
+          </>
+        )}
       </p>
 
       {call.canInvite && (

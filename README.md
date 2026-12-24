@@ -129,6 +129,36 @@ Running more than one is safe: each due call is claimed with `FOR UPDATE SKIP LO
 - **No stored text:** notifications are rendered when read, from current names and data, and only for groups you're still in. They never reveal anyone's pick.
 - **Transactional outbox:** notifications and emails are saved in the same transaction as the event. The worker claims emails with a 5-minute lease (a crash mid-send gets retried), retries failures with backoff (5 tries), skips emails that are no longer needed (e.g. the call was already settled) and expires anything older than 24 hours.
 
+## Named invitations
+
+First-time hosts start with Group, enter the group name and add friends. In Questions they can switch between the New Year list and a single call. Edit group preserves the list. Friends tagged in a draft stay on the roster until the host edits the question. On submission the app creates the group and its calls together and opens Invite with the link, WhatsApp and Copy link.
+
+The host shares one invitation link. A signed-in guest taps a listed name to join immediately. A personal link offers just one name. Share the link only with trusted friends. Anybody who has it can claim an available name. Neither a matching profile name nor WhatsApp verifies identity.
+
+Only people entering a new name on the shared link need approval. Their name stays out of the selectable list. They see the active admin’s name while waiting and can cancel. The admin sees both the profile name and requested name in Group. A matching icon helps distinguish duplicate requests. Approving a name declines competing requests for the same name. Replacing the links invalidates pending requests.
+
+Claiming a listed name attaches all its tagged calls, including settled ones, to the account before admission in the same transaction. A pending request confers no membership. Both admission paths lock the group, enforce capacity and retain the original identity on rejoin.
+
+Before their first saved pick in a named group, friends can tap Wrong name? above the questions. Switching to another available name frees the old place and keeps the same membership. If their name is missing, they can release the old place and request approval for a new one. Cancelling or failing validation keeps their original place. Visibility follows the selected name. Before answering, someone who deliberately switches names could see a question hidden under their earlier name.
+
+The first saved answer sets a permanent flag on the account’s membership in this group. Failed picks, skipped private cards and answers in other groups do not lock this selection. Withdrawing a pick, rejoining and admin resets do not clear the flag. Migration 0019 initializes it from existing picks and votes.
+
+In Group → People, the admin can use Reset name to release a mistaken selection. The previous account loses access and can choose again from Groups or the same shared link. Other friends keep their names and links. The released name gets a fresh personal link. An invitation rotation also invalidates the old retry shortcut.
+
+The server keeps member-choice answers tied to the original name during a reset, then restores them to its next owner. Each voter keeps their own picks. If a returning guest becomes the subject of an unsettled question, the server discards that guest’s now-ineligible pick or vote on it. A reset cannot undo information someone already saw.
+
+The year tab opens for friends with active campaign questions. It follows the host’s review order, advances after each saved answer and includes a private step for a tagged friend. All calls remains available for revisiting picks or hiding a call.
+
+Groups started without a list of names keep their original invitation flow. In groups with named invitations, sharing a call as a shortcut to joining is disabled. The existing group size limits still apply when people join.
+
+## Questions about a friend
+
+- A question can have yes or no answers, written choices or group members as choices. The separate “Is this about a friend?” prompt controls privacy in all three cases.
+- With a reserved name, the question goes live immediately for other members. The tagged friend always gets the private card when they join.
+- Without a name or active member to tag, a question marked “Yes” stays in `friend_drafts` until its creator selects a member and posts it. Only the creator can read or discard that draft. The friend must join in time for picks to stay open at least one hour.
+- The tagged friend sees a blurred card and can hide it. The server withholds the question, answers, votes and result, including in notifications. The friend cannot pick, settle, dispute or vote on that call.
+- In the New Year list editor a custom date sets the result time to 23:59 on that date in the creator’s local time. Picks close separately. Both timestamps are stored as instants.
+
 ## Keeping it kind (moderation)
 
 - **Protect first, review after.** The person a call is about can hide it with one tap. Any call is also hidden once 2 members report it. Hidden calls are shown to nobody, their text never appears in notifications, and their clock (reminders, settling) pauses.
@@ -141,7 +171,7 @@ Running more than one is safe: each due call is claimed with `FOR UPDATE SKIP LO
 ## Sharing
 
 - **Results:** members can share a settled call as a public link (`/r/<token>`) with a preview image for chat apps. It shows the call, the answer, how many picked and how many called it, and the sharer's own result. Never who picked what, other names, or the group's name.
-- **Who may share:** a call about someone can only be shared by that person; a "who" call only by the person it named.
+- Tagged questions never appear in public results or invite previews. Only the member named as the final answer to an untagged “who” question may share its result.
 - **Always re-checked:** every view re-applies the rules, so a hidden/removed call, the sharer leaving or deleting their account takes the link down.
 - **Invites:** invite links get a preview image with the group's name and size (the same as the join page).
 - Images are made with `next/og` and the Inter font (Latin + Latin Extended for Turkish letters). Set `APP_ORIGIN` so preview URLs are absolute.

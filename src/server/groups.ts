@@ -1,9 +1,11 @@
 import { and, asc, count, eq, gt, isNotNull, isNull, ne, sql } from "drizzle-orm";
 import { z } from "zod";
+import { listPreviewAllowed } from "./visibility";
 import type { User } from "./auth";
 import { nameSchema } from "./auth";
 import { randomToken } from "./crypto";
-import { calls, groups, members } from "./db/schema";
+import { bindPlace, checkNames, placeChoices, checkNewGuest, moveMemberOption, queueExtraName, renewPlaces, reserveNames, sameRequestName, validateExtraName } from "./invite-places";
+import { calls, groups, invitePlaces, joinRequests, members, notifications, users } from "./db/schema";
 import type { Db, Tx } from "./db/types";
 import { AppError, notFound } from "./errors";
 import { emit, groupMemberIds } from "./notify";
@@ -40,6 +42,9 @@ export type GroupView = {
   me: { displayName: string; role: "admin" | "member" };
   members: { userId: string; displayName: string; role: "admin" | "member"; joinedAt: Date }[];
   inviteToken: string | null;
+  namedInvites: boolean;
+  pendingNames: string[];
+  mySelection: { ref: string; choices: { id: string; name: string }[] } | "locked" | null;
   /** Size limit, who pays for more, and whether the group is paused (subscriptions.ts). */
   plan: GroupPlan & { payerIsMe: boolean };
 };
@@ -47,20 +52,22 @@ export type GroupView = {
 export async function createGroup(
   db: Db,
   user: User,
-  input: { name: string; timeZone: string; displayName: string; color?: string },
+  input: { name: string; timeZone: string; displayName: string; color?: string; names?: string[] },
   now = new Date(),
 ) {
   const name = groupNameSchema.parse(input.name);
   const timeZone = timeZoneSchema.parse(input.timeZone);
   const displayName = nameSchema.parse(input.displayName);
+  const names = checkNames(input.names ?? [], displayName);
   const color = input.color && (GROUP_COLOR_KEYS as string[]).includes(input.color) ? input.color : null;
   await hit(db, LIMITS.createGroup, user.id, now);
   return db.transaction(async (tx) => {
     const [group] = await tx
       .insert(groups)
-      .values({ name, timeZone, color, inviteToken: newInviteToken(), createdBy: user.id, createdAt: now })
+      .values({ name, timeZone, color, namedInvites: names.length > 0, inviteToken: newInviteToken(), createdBy: user.id, createdAt: now })
       .returning({ id: groups.id });
     await tx.insert(members).values({ groupId: group.id, userId: user.id, displayName, role: "admin", joinedAt: now });
+    await reserveNames(tx, group.id, names);
     return group.id;
   });
 }
@@ -105,6 +112,101 @@ async function requireAdmin(db: Db | Tx, user: User, groupId: string) {
   return m;
 }
 
+export async function adminInvites(db: Db, user: User, groupId: string) {
+  await requireAdmin(db, user, groupId);
+  return db.select({ name: invitePlaces.name, token: invitePlaces.token })
+    .from(invitePlaces).where(and(eq(invitePlaces.groupId, groupId), isNull(invitePlaces.claimedAt)))
+    .orderBy(invitePlaces.name);
+}
+
+/** Claim references guard against stale forms, including the same person picking a different name. */
+export async function adminSelections(db: Db, admin: User, groupId: string) {
+  await requireAdmin(db, admin, groupId);
+  const rows = await db.select({ userId: users.id, profile: users.name, id: invitePlaces.id, at: invitePlaces.claimedAt })
+    .from(invitePlaces).innerJoin(users, eq(invitePlaces.userId, users.id))
+    .innerJoin(members, and(eq(members.userId, users.id), eq(members.groupId, groupId)))
+    .where(and(eq(invitePlaces.groupId, groupId), eq(members.role, "member"), isNull(members.leftAt)));
+  return Object.fromEntries(rows.map((r) => [r.userId, { profile: r.profile, ref: `${r.id}/${r.at?.toISOString()}` }]));
+}
+
+/** Release a single roster place. Group invitations, other accounts and their answers are kept. */
+export async function resetSelection(db: Db, admin: User, groupId: string, target: string, ref: string, now = new Date()) {
+  await db.transaction(async (tx) => {
+    const [group] = await tx.select().from(groups).where(eq(groups.id, uuidSchema.parse(groupId))).for("update");
+    await requireAdmin(tx, admin, groupId);
+    if (!group?.namedInvites || target === admin.id) throw new AppError("forbidden", "Choose a friend on your list.");
+    await releaseSelection(tx, group, target, ref, now, "admin");
+  });
+}
+
+/** The caller holds the group lock. Only the admin can release an answered membership. */
+async function releaseSelection(tx: Tx, group: typeof groups.$inferSelect, target: string, ref: string,
+  now: Date, mode: "admin" | "switch" | "request") {
+  const groupId = group.id;
+  const [member] = await tx.select().from(members).where(and(eq(members.groupId, groupId),
+    eq(members.userId, uuidSchema.parse(target)), eq(members.role, "member"), isNull(members.leftAt),
+    isNull(members.bannedAt))).for("update");
+  if (!member) throw new AppError("conflict", "This selection is no longer available.");
+  if (mode !== "admin" && member.hasAnswered) {
+    throw new AppError("forbidden", "You’ve already answered. Ask the group admin to reset your name.");
+  }
+  const [place] = await tx.select().from(invitePlaces)
+    .where(and(eq(invitePlaces.groupId, groupId), eq(invitePlaces.userId, target))).for("update");
+  if (!place?.claimedAt || ref !== `${place.id}/${place.claimedAt.toISOString()}`) {
+    throw new AppError("conflict", "This selection has changed. Refresh the group.");
+  }
+  if (mode !== "switch") {
+    await tx.update(members).set({ leftAt: now, retryInvite: group.inviteToken })
+      .where(and(eq(members.groupId, groupId), eq(members.userId, target)));
+  }
+  // Include questions tagged after the guest joined. They still refer to the name other friends saw.
+  await tx.update(calls).set({ subjectPlaceId: place.id, subjectId: null })
+    .where(and(eq(calls.groupId, groupId), eq(calls.subjectId, target)));
+  await moveMemberOption(tx, groupId, target, place.id);
+  await tx.delete(notifications).where(and(eq(notifications.groupId, groupId),
+    eq(notifications.userId, target), eq(notifications.type, "about_you")));
+  await tx.update(invitePlaces).set({ userId: null, claimedAt: null, token: newInviteToken() })
+    .where(eq(invitePlaces.id, place.id));
+  return place.id;
+}
+
+type Correction = { placeId: string } | { name: string };
+
+/** Keep the same membership when switching places. The signed-in user is always the target. */
+export async function correctMyName(db: Db, user: User, groupId: string, ref: string, choice: Correction, now = new Date()) {
+  return db.transaction(async (tx) => {
+    const [group] = await tx.select().from(groups).where(eq(groups.id, uuidSchema.parse(groupId))).for("update");
+    const me = await requireMember(tx, user, groupId);
+    if (!group?.namedInvites || me.role !== "member") throw new AppError("forbidden", "You don’t have a listed name to change.");
+    const old = await releaseSelection(tx, group, user.id, ref, now, "name" in choice ? "request" : "switch");
+    if ("name" in choice) {
+      await hit(tx, LIMITS.requestPlace, user.id, now);
+      await queueExtraName(tx, groupId, user, choice.name, now);
+      return "waiting";
+    }
+    if (old === choice.placeId) throw new AppError("invalid", "Choose a different name.");
+    const claim = await bindPlace(tx, groupId, user, choice.placeId, null, now);
+    await tx.update(members).set({ displayName: claim.name })
+      .where(and(eq(members.groupId, groupId), eq(members.userId, user.id)));
+    await appendMemberOptions(tx, groupId, user, now);
+    await notifyTagged(tx, groupId, user, claim.tagged, now);
+    return "changed";
+  });
+}
+
+export async function addInviteName(db: Db, user: User, groupId: string, raw: string) {
+  const name = nameSchema.parse(raw);
+  await db.transaction(async (tx) => {
+    const [group] = await tx.select().from(groups).where(eq(groups.id, groupId)).for("update");
+    const me = await requireAdmin(tx, user, groupId);
+    if (!group.namedInvites) throw new AppError("invalid", "This group uses open invitations.");
+    const current = await tx.select({ name: invitePlaces.name }).from(invitePlaces).where(eq(invitePlaces.groupId, groupId));
+    checkNames([...current.map((p) => p.name), name], me.displayName);
+    await reserveNames(tx, groupId, [name]);
+    await tx.update(joinRequests).set({ declinedAt: new Date() }).where(sameRequestName(groupId, name));
+  });
+}
+
 export async function groupForMember(db: Db, user: User, groupId: string, now = new Date()): Promise<GroupView> {
   const me = await requireMember(db, user, groupId);
   const [group] = await db.select().from(groups).where(eq(groups.id, groupId));
@@ -115,6 +217,11 @@ export async function groupForMember(db: Db, user: User, groupId: string, now = 
     .orderBy(asc(members.joinedAt));
   const color = groupColorKey(group.color, group.id);
   const plan = await groupPlan(db, groupId, now);
+  const choices = group.namedInvites ? await placeChoices(db, groupId, null, user) : null;
+  const mine = choices?.rejoining && me.role === "member" && !me.hasAnswered
+    ? (await db.select({ id: invitePlaces.id, at: invitePlaces.claimedAt }).from(invitePlaces)
+        .where(and(eq(invitePlaces.groupId, groupId), eq(invitePlaces.userId, user.id))))[0]
+    : null;
   return {
     id: group.id,
     name: group.name,
@@ -124,6 +231,10 @@ export async function groupForMember(db: Db, user: User, groupId: string, now = 
     me: { displayName: me.displayName, role: me.role },
     members: list,
     inviteToken: me.role === "admin" ? group.inviteToken : null,
+    namedInvites: group.namedInvites,
+    pendingNames: choices?.names.map((p) => p.name) ?? [],
+    mySelection: mine?.at && choices ? { ref: `${mine.id}/${mine.at.toISOString()}`, choices: choices.names }
+      : choices?.rejoining && me.role === "member" && me.hasAnswered ? "locked" : null,
     plan: { ...plan, payerIsMe: plan.payerId === user.id },
   };
 }
@@ -152,11 +263,12 @@ export async function invitePreview(db: Db, token: string, ip: string, user: Use
   const color = GROUP_COLORS[groupColorKey(group.color, group.id)];
   // Past its free size without Pro (or paused): nobody new can join until whoever made the group subscribes.
   const needsPro = n < MAX_MEMBERS && !(await groupPlan(db, group.id, now)).canAddMember;
-  const listCalls = await db
-    .select({ text: calls.text, lockAt: calls.lockAt, list: calls.list, authorId: calls.authorId })
+  const listCandidates = await db
+    .select({ text: calls.text, lockAt: calls.lockAt, list: calls.list, subjectPlaceId: calls.subjectPlaceId, authorId: calls.authorId, status: calls.status, moderation: calls.moderation, subjectId: calls.subjectId })
     .from(calls)
     .where(and(eq(calls.groupId, group.id), isNotNull(calls.list), eq(calls.status, "active"), eq(calls.moderation, "visible"), gt(calls.lockAt, now)))
     .orderBy(asc(calls.lockAt), asc(calls.createdAt));
+  const listCalls = listCandidates.filter((c) => listPreviewAllowed(c, now));
   let list: { name: string; by: string | null; timeZone: string; questions: { text: string; lockAt: Date }[] } | null = null;
   if (listCalls.length > 0) {
     const [author] = listCalls[0].authorId
@@ -167,7 +279,84 @@ export async function invitePreview(db: Db, token: string, ip: string, user: Use
       : [];
     list = { name: listCalls[0].list!, by: author?.displayName ?? null, timeZone: group.timeZone, questions: listCalls.map((c) => ({ text: c.text, lockAt: c.lockAt })) };
   }
-  return { groupId: group.id, name: group.name, color, memberCount: n, full: n >= MAX_MEMBERS, needsPro, alreadyMember, list };
+  const choices = group.namedInvites && user && !alreadyMember
+    ? await placeChoices(db, group.id, token === group.inviteToken ? null : token, user)
+    : null;
+  return { groupId: group.id, name: group.name, color, ...(choices ? { choices } : {}), memberCount: n, full: n >= MAX_MEMBERS, needsPro, alreadyMember, list };
+}
+
+/** One tap on a listed name is consent to join. Never claim on a preview or link unfurl. */
+export async function claimInvite(db: Db, user: User, token: string, placeId: string, ip: string, now = new Date()) {
+  await hit(db, LIMITS.joinByIp, ip, now);
+  return db.transaction(async (tx) => {
+    const group = await groupByInvite(tx, token, true);
+    if (!group?.namedInvites) throw new AppError("invalid", "Ask the host for a current invite.");
+    await checkNewGuest(tx, group.id, user);
+    const claim = await bindPlace(tx, group.id, user, placeId, token === group.inviteToken ? null : token, now);
+    await addMember(tx, group.id, user, claim.name, now);
+    await tx.delete(joinRequests).where(and(eq(joinRequests.groupId, group.id), eq(joinRequests.userId, user.id)));
+    await notifyTagged(tx, group.id, user, claim.tagged, now);
+    return group.id;
+  });
+}
+
+/** Only a shared link offers an unlisted name. */
+export async function requestToJoin(db: Db, user: User, token: string, name: string, ip: string, now = new Date()) {
+  await hit(db, LIMITS.requestPlace, user.id, now);
+  await hit(db, LIMITS.joinByIp, ip, now);
+  return db.transaction(async (tx) => {
+    const group = await groupByInvite(tx, token, true);
+    if (!group?.namedInvites) throw new AppError("invalid", "Ask the host for a current invite.");
+    if (token !== group.inviteToken) throw new AppError("invalid", "Use the shared link to add a name.");
+    await queueExtraName(tx, group.id, user, name, now);
+    return group.id;
+  });
+}
+
+export async function adminJoinRequests(db: Db, user: User, groupId: string) {
+  await requireAdmin(db, user, groupId);
+  return db.select({
+    id: joinRequests.id, name: joinRequests.name, profile: users.name, icon: joinRequests.icon,
+  }).from(joinRequests)
+    .innerJoin(users, eq(users.id, joinRequests.userId))
+    .where(and(eq(joinRequests.groupId, groupId), isNull(joinRequests.declinedAt)))
+    .orderBy(asc(joinRequests.name), asc(joinRequests.createdAt));
+}
+
+export async function pendingApprovals(db: Db, user: User) {
+  return db.select({ groupId: members.groupId, name: groups.name, total: count() }).from(members)
+    .innerJoin(groups, eq(groups.id, members.groupId))
+    .innerJoin(joinRequests, eq(joinRequests.groupId, members.groupId))
+    .where(and(eq(members.userId, user.id), eq(members.role, "admin"), isNull(members.leftAt), isNull(joinRequests.declinedAt)))
+    .groupBy(members.groupId, groups.name);
+}
+
+/** The host decides on an immutable request ID. Neither identity comes from the review form. */
+export async function reviewJoinRequest(
+  db: Db, admin: User, groupId: string, requestId: string, decision: "approve" | "decline", now = new Date(),
+) {
+  await db.transaction(async (tx) => {
+    await tx.select({ id: groups.id }).from(groups).where(eq(groups.id, z.uuid().parse(groupId))).for("update");
+    await requireAdmin(tx, admin, groupId);
+    const [request] = await tx.select().from(joinRequests)
+      .where(and(eq(joinRequests.id, z.uuid().parse(requestId)), eq(joinRequests.groupId, groupId),
+        isNull(joinRequests.declinedAt))).for("update");
+    if (!request) throw new AppError("conflict", "This request is no longer pending.");
+    if (decision === "decline") {
+      await tx.update(joinRequests).set({ declinedAt: now }).where(eq(joinRequests.id, request.id));
+      return;
+    }
+    if (decision !== "approve") throw new AppError("invalid", "Choose Approve or Decline.");
+    const [user] = await tx.select({ id: users.id, email: users.email, name: users.name })
+      .from(users).where(eq(users.id, request.userId));
+    if (!user || admin.id === user.id) throw new AppError("forbidden", "You can’t approve this request.");
+    await checkNewGuest(tx, groupId, user);
+    const name = await validateExtraName(tx, groupId, request.name);
+    await tx.insert(invitePlaces).values({ groupId, name, userId: user.id, claimedAt: now });
+    await addMember(tx, groupId, user, name, now);
+    await tx.delete(joinRequests).where(eq(joinRequests.id, request.id));
+    await tx.update(joinRequests).set({ declinedAt: now }).where(sameRequestName(groupId, name));
+  });
 }
 
 export async function joinGroup(
@@ -178,12 +367,18 @@ export async function joinGroup(
   ip: string,
   now = new Date(),
 ) {
-  const displayName = nameSchema.parse(rawDisplayName);
   await hit(db, LIMITS.joinByIp, ip, now);
   return db.transaction(async (tx) => {
     const group = await groupByInvite(tx, token, true);
     if (!group) throw new AppError("invalid", "This invite link is no longer valid. Ask for a new one.");
-    await addMember(tx, group.id, user, displayName, now);
+    if (group.namedInvites) {
+      const [own] = await tx.select({ name: invitePlaces.name }).from(invitePlaces)
+        .where(and(eq(invitePlaces.groupId, group.id), eq(invitePlaces.userId, user.id)));
+      if (!own || token !== group.inviteToken) throw new AppError("forbidden", "Choose your name from the invite.");
+      await addMember(tx, group.id, user, own.name, now);
+    } else {
+      await addMember(tx, group.id, user, nameSchema.parse(rawDisplayName), now);
+    }
     return group.id;
   });
 }
@@ -198,6 +393,13 @@ export async function addMember(tx: Tx, groupId: string, user: User, displayName
     .from(members)
     .where(and(eq(members.groupId, groupId), eq(members.userId, user.id)));
   if (existing && !existing.leftAt) return;
+  // Enforce at the common admission boundary so a call invite can't bypass the list.
+  const [group] = await tx.select({ named: groups.namedInvites }).from(groups).where(eq(groups.id, groupId));
+  if (group.named) {
+    const [place] = await tx.select({ name: invitePlaces.name }).from(invitePlaces)
+      .where(and(eq(invitePlaces.groupId, groupId), eq(invitePlaces.userId, user.id)));
+    if (!place || place.name !== displayName) throw new AppError("forbidden", "Choose your name from the invite.");
+  }
   if (existing?.bannedAt) throw new AppError("forbidden", "The admin removed you from this group, so you can't rejoin.");
 
   const [{ n }] = await tx
@@ -224,11 +426,25 @@ export async function addMember(tx: Tx, groupId: string, user: User, displayName
   if (existing) {
     await tx
       .update(members)
-      .set({ leftAt: null, displayName, role: "member", joinedAt: now })
+      .set({ leftAt: null, retryInvite: null, displayName, role: "member", joinedAt: now })
       .where(and(eq(members.groupId, groupId), eq(members.userId, user.id)));
   } else {
     await tx.insert(members).values({ groupId, userId: user.id, displayName, role: "member", joinedAt: now });
   }
+  await appendMemberOptions(tx, groupId, user, now);
+  const others = await groupMemberIds(tx, groupId, [user.id]);
+  await emit(tx, { type: "member_joined", groupId, actorId: user.id, userIds: others, now });
+}
+
+async function notifyTagged(tx: Tx, groupId: string, user: User, tagged: Awaited<ReturnType<typeof bindPlace>>["tagged"], now: Date) {
+  for (const c of tagged) {
+    if (c.moderation === "visible" && c.status !== "cancelled") {
+      await emit(tx, { type: "about_you", groupId, callId: c.id, actorId: c.authorId, userIds: [user.id], now });
+    }
+  }
+}
+
+async function appendMemberOptions(tx: Tx, groupId: string, user: User, now: Date) {
   // "Who'll…?" calls that are still open get the newcomer as an answer too (except calls about them), so a call
   // made before friends joined grows with the group. Closed calls keep the answers people picked from.
   await tx
@@ -244,16 +460,16 @@ export async function addMember(tx: Tx, groupId: string, user: User, displayName
         sql`NOT ${calls.options} @> ${JSON.stringify([{ key: user.id }])}::jsonb`,
       ),
     );
-  const others = await groupMemberIds(tx, groupId, [user.id]);
-  await emit(tx, { type: "member_joined", groupId, actorId: user.id, userIds: others, now });
 }
 
 /** Makes the old invite link stop working and returns the new token. */
 export async function resetInvite(db: Db, user: User, groupId: string) {
   return db.transaction(async (tx) => {
+    await tx.select({ id: groups.id }).from(groups).where(eq(groups.id, groupId)).for("update");
     await requireAdmin(tx, user, groupId);
     const inviteToken = newInviteToken();
     await tx.update(groups).set({ inviteToken }).where(eq(groups.id, groupId));
+    await renewPlaces(tx, groupId);
     return inviteToken;
   });
 }
@@ -289,5 +505,10 @@ async function groupByInvite(db: Db | Tx, token: string, lock = false) {
   if (!/^[A-Za-z0-9_-]{22}$/.test(token)) return null;
   const q = db.select().from(groups).where(eq(groups.inviteToken, token));
   const [group] = lock ? await q.for("update") : await q;
-  return group ?? null;
+  if (group) return group;
+  const [place] = await db.select({ groupId: invitePlaces.groupId }).from(invitePlaces).where(eq(invitePlaces.token, token));
+  if (!place) return null;
+  const query = db.select().from(groups).where(eq(groups.id, place.groupId));
+  const [personal] = lock ? await query.for("update") : await query;
+  return personal?.namedInvites ? personal : null;
 }

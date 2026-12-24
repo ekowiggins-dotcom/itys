@@ -9,8 +9,10 @@ export type Limit = { name: string; max: number; windowSeconds: number };
 export const LIMITS = {
   loginByIp: { name: "login:ip", max: 10, windowSeconds: 3600 },
   createGroup: { name: "group:create", max: 5, windowSeconds: 3600 },
+  requestPlace: { name: "invite:request", max: 8, windowSeconds: 900 },
   joinByIp: { name: "group:join:ip", max: 20, windowSeconds: 3600 },
   invitePreviewByIp: { name: "invite:preview:ip", max: 60, windowSeconds: 3600 },
+  createDraft: { name: "draft:create", max: 20, windowSeconds: 86400 },
   createCall: { name: "call:create", max: 20, windowSeconds: 86400 },
   shareViewByIp: { name: "share:view:ip", max: 120, windowSeconds: 3600 },
   callInviteViewByIp: { name: "call-invite:view:ip", max: 120, windowSeconds: 3600 },

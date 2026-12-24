@@ -24,6 +24,9 @@ export const newYearsEve = (year: number) => new Date(year - 1, 11, 31, 21);
 /** Picks for the January and year-long questions stay open until this evening, so friends who join late can play. */
 export const listCloses = (year: number) => new Date(year, 0, 6, 21);
 
+export const MIN_LIST = 2;
+export const MAX_LIST = 10;
+
 export type ListStage = "night" | "january" | "year";
 
 export const STAGES: Record<ListStage, { title: string; closes: string; known: string }> = {

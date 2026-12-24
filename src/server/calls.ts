@@ -1,7 +1,7 @@
 import { and, asc, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import type { User } from "./auth";
-import { calls, members, picks, type CallOption } from "./db/schema";
+import { calls, invitePlaces, members, picks, type CallOption } from "./db/schema";
 import type { Db, Tx } from "./db/types";
 import { AppError, notFound } from "./errors";
 import { requireMember } from "./groups";
@@ -31,6 +31,7 @@ export const newCallSchema = z
     /** Only for "choice". */
     options: z.array(z.string().trim().max(40, "Keep each option to 40 characters.")).optional(),
     subjectId: z.uuid().optional(),
+    reservedName: z.string().trim().min(1).max(30).optional(),
     lockAt: z.coerce.date(),
     eventAt: z.coerce.date(),
   })
@@ -43,7 +44,16 @@ export type NewCall = z.input<typeof newCallSchema>;
 /** Checks a new call's wording and times (everything that doesn't need the group). Returns the parsed call. */
 export function validateNewCall(input: NewCall, now = new Date()) {
   const data = newCallSchema.parse(input);
+  if (data.subjectId && data.reservedName) throw new AppError("invalid", "Choose one friend.");
   checkCallText(data.text, ...(data.options ?? []));
+  // A list must reject bad answers before creating the group.
+  if (data.kind === "choice") {
+    const labels = (data.options ?? []).filter((o) => o.length > 0);
+    const unique = new Set(labels.map((l) => l.toLowerCase()));
+    if (labels.length < 2 || labels.length > 4) throw new AppError("invalid", "Give 2 to 4 options.");
+    if (unique.size !== labels.length) throw new AppError("invalid", "Options must be different from each other.");
+    data.options = labels;
+  }
   if (data.lockAt.getTime() < now.getTime() + MIN_LOCK_LEAD_MS) {
     throw new AppError("invalid", "Picks need to stay open for at least an hour.");
   }
@@ -69,6 +79,7 @@ export type InsertCallOptions = {
   quiet?: boolean;
   /** The list this call is posted with (call-lists.ts). */
   list?: string;
+  listPosition?: number;
 };
 
 /** Saves an already validated call inside the caller's transaction. Returns its id. */
@@ -77,6 +88,14 @@ export async function insertCall(tx: Tx, user: User, groupId: string, data: Retu
     await requireMember(tx, user, groupId);
     // A group past its free size whose payer's Pro has ended is paused: no new calls until they renew.
     await assertNotFrozen(tx, user, groupId, now);
+    let subjectPlaceId: string | null = null;
+    if (data.reservedName) {
+      const [place] = await tx.select().from(invitePlaces)
+        .where(and(eq(invitePlaces.groupId, groupId), eq(invitePlaces.name, data.reservedName))).for("update");
+      if (!place || (place.claimedAt && !place.userId)) throw new AppError("invalid", "Choose a friend from your list.");
+      subjectPlaceId = place.id;
+      data = { ...data, subjectId: place.userId ?? undefined };
+    }
     const active = await tx
       .select({ userId: members.userId })
       .from(members)
@@ -84,6 +103,7 @@ export async function insertCall(tx: Tx, user: User, groupId: string, data: Retu
       .orderBy(asc(members.joinedAt));
     const activeIds = new Set(active.map((m) => m.userId));
 
+    if (data.subjectId === user.id) throw new AppError("invalid", "Choose a friend from your group.");
     if (data.subjectId && !activeIds.has(data.subjectId)) {
       throw new AppError("invalid", "The person this call is about must be in the group.");
     }
@@ -98,11 +118,7 @@ export async function insertCall(tx: Tx, user: User, groupId: string, data: Retu
       options = active.filter((m) => m.userId !== data.subjectId).map((m) => ({ key: m.userId, label: "" }));
       if (options.length < 2 && !opts.fewOptions) throw new AppError("invalid", "A 'who' call needs at least two people to choose from.");
     } else {
-      const labels = (data.options ?? []).filter((o) => o.length > 0);
-      const unique = new Set(labels.map((l) => l.toLowerCase()));
-      if (labels.length < 2 || labels.length > 4) throw new AppError("invalid", "Give 2 to 4 options.");
-      if (unique.size !== labels.length) throw new AppError("invalid", "Options must be different from each other.");
-      options = labels.map((label, i) => ({ key: `o${i + 1}`, label }));
+      options = (data.options ?? []).map((label, i) => ({ key: `o${i + 1}`, label }));
     }
 
     await hit(tx, LIMITS.createCall, user.id, now);
@@ -114,12 +130,14 @@ export async function insertCall(tx: Tx, user: User, groupId: string, data: Retu
         groupId,
         authorId: user.id,
         subjectId: data.subjectId ?? null,
+        subjectPlaceId,
         text: data.text,
         kind: data.kind,
         options,
         lockAt: data.lockAt,
         eventAt: data.eventAt,
         list: opts.list ?? null,
+        listPosition: opts.listPosition ?? null,
         remindedAt: skipReminder ? now : null,
         // First job: the "picks close soon" reminder, or lock if there's none.
         nextActionAt: skipReminder ? data.lockAt : new Date(data.lockAt.getTime() - REMINDER_BEFORE_LOCK_MS),
@@ -147,6 +165,12 @@ export async function callForUpdate(tx: Tx, user: User, callId: string) {
 /** Makes or changes your pick. Allowed until picks close. */
 export async function pick(db: Db, user: User, callId: string, optionKey: string, now = new Date()) {
   await db.transaction(async (tx) => {
+    if (!z.uuid().safeParse(callId).success) throw notFound("Call");
+    // Serialize with a name correction. Both lock membership before touching calls.
+    // A failed pick rolls this back. Taking a pick back never clears the flag.
+    const group = tx.select({ id: calls.groupId }).from(calls).where(eq(calls.id, callId));
+    await tx.update(members).set({ hasAnswered: true }).where(and(eq(members.groupId, group),
+      eq(members.userId, user.id), isNull(members.leftAt), eq(members.hasAnswered, false)));
     const call = await callForUpdate(tx, user, callId);
     const v = callVisibility(call, { userId: user.id, isMember: true }, now);
     if (!v.canPick) {

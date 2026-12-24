@@ -1934,7 +1934,7 @@ button.tip-ok {
   margin-top: 0;
 }
 
-/* The New Year list (CallListForm): tick questions step by step, "Add your own" always above Next. */
+/* New Year questions, editor and list review */
 .call-list-h1 span {
   padding: 0 6px;
   border-radius: 8px;
@@ -1954,25 +1954,54 @@ button.tip-ok {
   margin: 0;
 }
 
-.call-list-steps {
-  display: flex;
-  gap: 6px;
+.call-list > p:first-child {
   margin-bottom: var(--s2);
+  line-height: 1.4;
 }
 
-.call-list-steps i {
-  flex: 1;
-  height: 5px;
-  border-radius: 9px;
-  background: var(--line-2);
+.call-list .segmented {
+  margin: 0;
 }
 
-.call-list-steps i.on {
+.call-list-tabs > button:first-child {
+  flex-grow: 1.55;
+}
+
+.call-list-tabs > button {
+  padding-inline: var(--s2);
+  min-height: 46px;
+  line-height: 1.15;
+  font-size: var(--fs-md);
+}
+
+.call-list-tabs span {
+  min-width: 23px;
+  padding: 4px;
+  background: var(--surface);
+  border-radius: var(--r-pill);
+  font-size: var(--fs-xs);
+}
+
+.call-list .segmented > [aria-selected="true"],
+.call-list .segmented > [aria-pressed="true"] {
   background: var(--text);
+  color: var(--bg);
 }
 
-.call-list .call-list-back {
-  align-self: flex-start;
+.call-list-tabs [aria-selected="true"] span {
+  background: var(--lime);
+  color: var(--brand-ink);
+}
+
+.call-list-line {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--s2);
+}
+
+.call-list-line .link {
+  flex: none;
 }
 
 .call-list-title {
@@ -1980,24 +2009,46 @@ button.tip-ok {
   letter-spacing: -0.02em;
 }
 
+.call-list-stage + .call-list-stage {
+  margin-top: var(--s5);
+}
+
 .call-list-stage-title {
-  margin-top: var(--s4) !important;
   font: 700 var(--fs-lg) / 1.2 var(--font-display);
 }
 
-.call-list-stage {
+.call-list-row {
+  display: flex;
   gap: var(--s2);
   margin-top: var(--s2);
+}
+
+.call-list-row .link {
+  min-width: 44px;
+}
+
+.call-list small {
+  display: block;
+  margin-top: 3px;
+  font: 500 var(--fs-sm) / 1.3 var(--font-body);
+}
+
+.call-list-q > span:last-child,
+.call-list-summary,
+.call-list-preview {
+  overflow-wrap: anywhere;
+  min-width: 0;
 }
 
 button.call-list-q {
   justify-content: flex-start;
   gap: var(--s3);
-  width: 100%;
+  min-width: 0;
+  flex: 1;
   min-height: 56px;
   padding: var(--s2) var(--s3);
   border: 1.5px solid var(--line-2);
-  border-radius: var(--r-md);
+  border-radius: var(--r);
   background: var(--surface);
   color: var(--text);
   box-shadow: none;
@@ -2033,18 +2084,19 @@ button.call-list-q[aria-pressed="true"] {
   margin-top: var(--s3);
 }
 
+.call-list-summary > div + div {
+  margin-top: var(--s4);
+  padding-top: var(--s4);
+  border-top: 1px solid var(--line-2);
+}
+
 .call-list-summary p + p {
   margin-top: var(--s3);
+  font-weight: 700;
 }
 
-.call-list-summary strong,
-.call-list-summary span {
-  display: block;
-}
-
-.call-list-summary strong {
+.call-list-summary small {
   color: var(--muted);
-  font-size: var(--fs-sm);
 }
 
 .call-list-foot {
@@ -2068,25 +2120,66 @@ button.call-list-own {
   width: 100%;
   min-height: 52px;
   border: 2px dashed var(--text);
-  border-radius: var(--r-md);
+  border-radius: var(--r);
   background: transparent;
   color: var(--text);
   box-shadow: none;
 }
 
-.call-list-add {
+.call-list-editor {
+  gap: var(--s3);
+}
+
+.call-list-editor > button[type="submit"] {
+  margin-top: var(--s2);
+}
+
+.call-list-preview {
+  padding: var(--s3) var(--s4);
+  border-left: 4px solid var(--later);
+  border-radius: var(--r-sm);
+  background: var(--later-bg);
+  color: var(--later);
+  font-weight: 700;
+}
+
+.call-list-answers {
+  margin: var(--s2) 0 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.call-list-answers legend {
+  padding: 0;
+}
+
+.call-list-answers label {
   display: flex;
-  flex-direction: column;
-  gap: var(--s2);
-  margin: 0;
+  align-items: center;
+  gap: var(--s3);
+  margin-top: var(--s2);
+  padding: var(--s3);
+  min-height: 54px;
+  border: 2px solid var(--line-2);
+  border-radius: var(--r);
+  background: var(--surface);
+  cursor: pointer;
+  font-size: var(--fs-md);
 }
 
-.call-list-add .segmented {
+.call-list-answers input {
+  width: 21px;
+  height: 21px;
   margin: 0;
+  accent-color: var(--brand-ink);
+  color-scheme: light;
 }
 
-.call-list-add .row > button {
-  flex: 1;
+.call-list-answers label:has(:checked) {
+  background: var(--lime-soft);
+  border-color: var(--edge);
+  color: var(--brand-ink);
 }
 
 .call-list-count {
@@ -2140,3 +2233,359 @@ button.whatsapp,
 .send-call .btn {
   width: 100%;
 }
+
+/* Question timing and privacy */
+button.custom-date-button {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: none;
+  border: 2px solid var(--line-2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s2);
+  min-height: 48px;
+}
+
+button.custom-date-button[aria-pressed="true"],
+.friend-question .segmented > [aria-pressed="true"] {
+  color: var(--brand-ink);
+  background: var(--lime);
+  border-color: var(--edge);
+}
+
+.date-fields, .friend-question, .friend-select, .private-draft {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  gap: var(--s2);
+}
+
+.date-fields input, .friend-select select {
+  min-width: 0;
+  max-width: 100%;
+  min-height: 48px;
+}
+
+.friend-question {
+  border-top: 1px solid var(--line-2);
+  padding-top: var(--s4);
+}
+
+.friend-question .segmented, .private-draft p, .private-notice p,
+.private-draft h3, .private-notice h3 {
+  margin: 0;
+}
+
+.draft-note {
+  background: var(--later-bg);
+  color: var(--later);
+  border-radius: var(--r-sm);
+  padding: var(--s3);
+}
+
+.private-draft {
+  gap: var(--s3);
+  overflow-wrap: anywhere;
+}
+
+.private-draft strong { color: var(--later); }
+
+.card.private-call {
+  position: relative;
+  isolation: isolate;
+  text-align: center;
+  overflow: hidden;
+  padding: var(--s5) var(--s4) var(--s2);
+}
+
+.private-ink {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  padding: 22px;
+  filter: blur(6px);
+  opacity: .48;
+  pointer-events: none;
+}
+
+.private-ink::before, .private-ink::after, .private-ink i {
+  content: "";
+  display: block;
+  height: 12px;
+  margin-bottom: 12px;
+  border-radius: 14px;
+  background: var(--muted);
+}
+
+.private-ink::before { width: 32%; background: var(--later); height: 20px; }
+.private-ink i:nth-child(1) { width: 95%; }
+.private-ink i:nth-child(2) { width: 65%; }
+.private-ink i:nth-child(3), .private-ink i:nth-child(4) {
+  height: 42px;
+  background: var(--surface-2);
+  border: 2px solid var(--muted);
+}
+.private-ink i:nth-child(4) { background: var(--lime); }
+.private-ink::after { width: 30%; }
+
+.private-notice {
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  padding: var(--s4);
+  max-width: 285px;
+  margin-inline: auto;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r);
+  background: var(--surface);
+  box-shadow: 0 4px 16px #17201b14;
+}
+.private-notice h3 { font: 700 clamp(20px, 6vw, 27px)/1.2 var(--font-display); letter-spacing: -.035em; }
+.private-notice p { font-size: var(--fs-sm); }
+.private-call .link { background: var(--surface); padding-inline: var(--s3); margin-top: var(--s2); }
+
+/* Names can be reserved before the questions or invitations are sent. */
+.name-list, .personal-invite {
+  border: 1.5px solid var(--line-2);
+  background: var(--surface);
+  border-radius: var(--r);
+  overflow-wrap: anywhere;
+}
+
+.name-list .name-toggle, .personal-invite summary, .name-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2);
+  min-height: 44px;
+}
+
+.name-list .name-toggle {
+  background: transparent;
+  color: var(--text);
+  border: 0;
+  border-radius: var(--r);
+  box-shadow: none;
+  width: 100%;
+  padding: 8px 14px;
+}
+
+.name-toggle span {
+  border-radius: 50%;
+  background: var(--lime);
+  width: 28px;
+  line-height: 28px;
+  color: var(--brand-ink);
+}
+
+.name-fields, .personal-invite .stack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s2);
+  padding: 2px 12px 12px;
+}
+
+.name-fields p, .named-invites p, .named-invites h2, .named-invites h3 { margin: 0; }
+.name-line input { flex: 1; min-width: 0; }
+.name-line button { width: auto; min-width: 64px; flex-shrink: 0; }
+.name-line b, .personal-invite strong { overflow-wrap: anywhere; min-width: 0; }
+.named-invites summary { min-height: 44px; cursor: pointer; padding: 10px 0; }
+.named-invites .row { flex-wrap: wrap; gap: 8px; }
+.named-invites .row > * { min-width: 100px; flex: 1 1 105px; padding-inline: 8px; text-align: center; }
+.named-invites .row > .whatsapp { flex-grow: 2; }
+.personal-invite summary { padding-inline: 12px; }
+.personal-invite summary::before { display: none; }
+.named-invites input[type="text"] { min-height: 48px; }
+.named-invites details:not([open]) > :not(summary) { display: none; }
+.personal-invite summary span { white-space: nowrap; }
+.personal-invite summary span::after { content: " +"; }
+.personal-invite[open] summary span::after { content: " −"; }
+.personal-invite .name-line { flex-wrap: wrap; }
+.request-person {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  overflow-wrap: anywhere;
+}
+
+.request-person > span {
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  width: 43px;
+  height: 43px;
+  border-radius: 50%;
+  background: var(--surface-2);
+  font-size: 24px;
+}
+
+.name-request {
+  display: grid;
+  gap: var(--s3);
+  padding: var(--s3);
+  border-radius: var(--r);
+  border: 1.5px solid var(--line-2);
+  background: var(--surface);
+}
+
+.name-request .row > .error { flex-basis: 100%; }
+.join-wait h2, .join-wait p { margin: 0; }
+.named-invites .request-refresh { width: auto; padding-inline: var(--s1); }
+.named-invites .personal-invite { margin-top: var(--s2); }
+.named-invites h3 { display: flex; gap: 6px; align-items: center; }
+
+/* One tap to take a listed place. Keep the extra-name form separate. */
+.who-joins h2, .who-joins p, .round-done h2, .round-done p { margin: 0; }
+.join-options { display: grid; gap: var(--s2); }
+.join-options button { justify-content: space-between; gap: var(--s2); }
+.join-options button span:first-child { overflow-wrap: anywhere; text-align: left; }
+.who-joins summary { min-height: 44px; padding-block: 12px; font-weight: 700; cursor: pointer; }
+.who-joins details { border-top: 1px solid var(--line); }
+.who-joins details form { padding-block: var(--s2); }
+
+.year-round .segmented [aria-selected="true"] {
+  color: var(--brand-ink);
+  background: var(--lime);
+  box-shadow: 0 0 0 1.5px var(--brand-ink), 0 3px 0 var(--brand-ink);
+}
+.year-round { margin-bottom: var(--s6); }
+/* Keep the floating action off the answer buttons. It is always available in All calls. */
+.with-tabs:has(#year-tab[aria-selected="true"]) > .fab { display: none; }
+.round-slide .people-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(56px, 1fr)); gap: var(--s3) var(--s2); }
+.round-slide button.person { min-width: 0; justify-content: flex-start; overflow-wrap: anywhere; }
+.round-slide button.person span { max-width: 100%; }
+.round-slide .call-text { text-wrap: pretty; }
+.round-slide .card > p:last-child { margin-bottom: 0; }
+#year-panel { outline: 0; scroll-margin-top: 12px; }
+.round-head { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; }
+.round-head strong { font-family: var(--font-display); }
+.round-track { display: flex; gap: 5px; margin: var(--s2) 0 var(--s4); }
+.round-track span { flex: 1; height: 6px; border-radius: var(--r-pill); background: var(--line-2); }
+.round-track .past { background: var(--edge); }
+.round-track .now { background: var(--coral); }
+.round-slide, .round-done { animation: round-enter .29s cubic-bezier(.18,.78,.2,1) both; }
+.round-done { text-align: center; padding-block: var(--s6); }
+.round-check {
+  margin-inline: auto;
+  display: grid;
+  place-items: center;
+  color: var(--brand-ink);
+  background: var(--lime);
+  font-size: 34px;
+  font-weight: 700;
+  width: 66px;
+  aspect-ratio: 1;
+  border: 2px solid var(--brand-ink);
+  border-radius: 50%;
+  box-shadow: 0 4px 0 var(--brand-ink);
+  animation: peek-pop .48s both;
+}
+.round-slide .private-call { border: 2px solid var(--edge); box-shadow: 0 4px 0 var(--edge); }
+.round-next { width: 100%; margin: var(--s2) 0 var(--s7); }
+.private-notice { animation: peek-pop .5s both; }
+.peek-eyes {
+  display: flex;
+  gap: 2px;
+  background: var(--lime);
+  border: 2px solid var(--brand-ink);
+  border-radius: 45%;
+  padding: 8px 12px;
+  box-shadow: 0 3px 0 var(--brand-ink);
+  margin-bottom: 7px;
+  transform: rotate(-7deg);
+  animation: peek-tilt 1.65s ease-in-out both;
+}
+.peek-eyes i {
+  width: 20px;
+  height: 27px;
+  border-radius: 50%;
+  border: 2px solid var(--brand-ink);
+  background: white;
+  display: grid;
+  place-items: center;
+  animation: peek-blink 1.65s ease both;
+}
+.peek-eyes i::before {
+  content: "";
+  background: var(--brand-ink);
+  width: 10px;
+  height: 14px;
+  border-radius: 50%;
+  animation: peek-glance 1.65s ease-in-out both;
+}
+@keyframes round-enter { from { opacity: 0; transform: translateY(15px) scale(.975); } to { opacity: 1; transform: none; } }
+@keyframes peek-pop {
+  0% { opacity: 0; transform: scale(.8) rotate(-5deg); }
+  62% { opacity: 1; transform: scale(1.035) rotate(1deg); }
+  100% { opacity: 1; transform: none; }
+}
+@keyframes peek-tilt { 0%, 27%, 100% { transform: rotate(-7deg); } 49%, 70% { transform: rotate(6deg); } }
+@keyframes peek-glance {
+  0%, 22%, 100% { transform: translateX(0); }
+  28%, 44% { transform: translateX(-3.5px); }
+  52%, 76% { transform: translateX(3.5px); }
+}
+@keyframes peek-blink { 0%, 72%, 84%, 100% { transform: scaleY(1); } 78% { transform: scaleY(.06); } }
+
+/* Create the roster, choose questions, then share one link. */
+.setup-steps {
+  display: flex;
+  align-items: center;
+  padding: 0;
+  margin: var(--s3) 0 var(--s5);
+  gap: 5px;
+  list-style: none;
+  font: 700 clamp(12px, 3.65vw, 15px)/1 var(--font-display);
+}
+.setup-steps li { flex: 1 0 auto; color: var(--muted); display: flex; align-items: center; gap: 5px; }
+.setup-steps li:last-child { flex: 0 0 auto; }
+.setup-steps li:not(:last-child)::after { content: ""; height: 2px; background: var(--line-2); flex: 1; }
+.setup-steps li span {
+  display: grid;
+  place-items: center;
+  width: 25px;
+  height: 25px;
+  background: var(--surface-2);
+  border: 1px solid var(--line-2);
+  border-radius: 50%;
+}
+.setup-steps [aria-current], .setup-steps .complete { color: var(--text); }
+.setup-steps [aria-current] span {
+  background: var(--lime);
+  color: var(--brand-ink);
+  border: 1.5px solid var(--brand-ink);
+  box-shadow: 0 2px 0 var(--brand-ink);
+}
+.setup-steps .complete span { background: var(--text); color: var(--bg); }
+.formation > h1, .formation > p { margin: 0; }
+.formation .name-fields { padding: 0; gap: var(--s2); }
+.formation .name-line { border-top: 1px solid var(--line); }
+.formation .name-line:has(input) { padding-top: var(--s3); }
+.formation .name-line small { color: var(--muted); font-size: var(--fs-xs); }
+.formation .name-line .link { padding: 0; text-align: right; }
+.formation .card { margin: 0; }
+.call-list .edit-roster { width: auto; padding-inline: 0; }
+.call-list .call-list-h1 { overflow-wrap: anywhere; margin-top: 0; }
+ul.list li.selected-member { flex-direction: column; align-items: stretch; gap: 0; }
+ul.list li.selected-member form.row { flex-wrap: wrap; justify-content: flex-start; gap: 0 var(--s4); }
+.member-profile { display: block; font-size: var(--fs-sm); }
+.selected-member .person-line { flex-wrap: wrap; }
+.group-link, .group-link .row { min-width: 0; }
+.group-link .row > * { flex: 1; }
+.group-link .invite { user-select: all; }
+
+.my-name {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2);
+  margin-block: var(--s1) var(--s3);
+  padding-inline: var(--s3);
+  border-radius: var(--r);
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+.my-name > span { min-width: 0; overflow-wrap: anywhere; font-size: var(--fs-sm); }
+.my-name > .link { flex: none; width: auto; color: var(--later); font-weight: 700; padding-inline: 0; }
+.my-name .who-joins { overflow-wrap: anywhere; }

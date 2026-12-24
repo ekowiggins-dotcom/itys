@@ -68,7 +68,7 @@ export default async function CallInvite({ params, searchParams }: PageProps<"/c
 
   const chosen = p.options.find((o) => o.key === rawPick) ?? null;
   const here = `/c/${token}${chosen ? `?pick=${encodeURIComponent(chosen.key)}` : ""}`;
-  const ready = !!chosen || p.isAboutViewer;
+  const ready = !!chosen;
   const pickHref = (key: string) => `/c/${token}?pick=${encodeURIComponent(key)}`;
 
   return (
@@ -80,9 +80,7 @@ export default async function CallInvite({ params, searchParams }: PageProps<"/c
       <div className="card call" style={{ "--group": p.color } as React.CSSProperties}>
         <p className="call-text">{p.text}</p>
         <p className="muted small">{pickersLine(p.pickers)}</p>
-        {p.isAboutViewer ? (
-          <p className="muted small">This one is about you, so you don&apos;t pick. Join to see how it turns out.</p>
-        ) : p.kind === "member" ? (
+        {p.kind === "member" ? (
           <div className="people-options">
             {p.options.map((o) => (
               <Link

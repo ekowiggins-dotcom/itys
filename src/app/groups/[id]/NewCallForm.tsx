@@ -3,7 +3,7 @@
 import { useActionState, useEffect, useState } from "react";
 import { createCallAction } from "../../actions";
 import { Submit } from "../../ui";
-import { Avatar } from "../../components/Avatar";
+import { FriendQuestion, type About } from "../FriendQuestion";
 import { newYearSeason, newYearsEve } from "@/lib/season";
 
 type Member = { userId: string; displayName: string };
@@ -40,23 +40,21 @@ export function presets(now: Date) {
 
 const KINDS: { key: Kind; label: string }[] = [
   { key: "yes_no", label: "Yes / No" },
-  { key: "member", label: "Someone" },
-  { key: "choice", label: "Options" },
+  { key: "choice", label: "Multiple choice" },
 ];
 
 export function NewCallForm({
   groupId,
   members,
-  faces,
   onDone,
 }: {
   groupId: string;
   members: Member[];
-  faces: Record<string, string>;
   onDone?: (message: string) => void;
 }) {
   const [state, action] = useActionState(createCallAction, undefined);
   const [kind, setKind] = useState<Kind>("yes_no");
+  const [about, setAbout] = useState<About>("no");
   const [subject, setSubject] = useState("");
   // "Now" is read once, when the form opens (useState initialisers run once).
   const [{ quick, min }] = useState(() => {
@@ -78,7 +76,6 @@ export function NewCallForm({
     <form action={action} className="stack">
       <input type="hidden" name="groupId" value={groupId} />
       <input type="hidden" name="kind" value={kind} />
-      <input type="hidden" name="subjectId" value={subject} />
       <input type="hidden" name="lockAt" value={toIso(lockLocal)} />
       <input type="hidden" name="eventAt" value={toIso(eventLocal || lockLocal)} />
 
@@ -88,11 +85,17 @@ export function NewCallForm({
       <span className="label">Answers</span>
       <div className="segmented" role="radiogroup" aria-label="Answers">
         {KINDS.map((k) => (
-          <button key={k.key} type="button" role="radio" aria-checked={kind === k.key} onClick={() => setKind(k.key)}>
+          <button key={k.key} type="button" role="radio" aria-checked={kind === k.key || (kind === "member" && k.key === "choice")} onClick={() => setKind(k.key)}>
             {k.label}
           </button>
         ))}
       </div>
+      {kind !== "yes_no" && (
+        <div className="segmented" role="radiogroup" aria-label="Answer options">
+          <button type="button" role="radio" aria-checked={kind === "choice"} onClick={() => setKind("choice")}>Write options</button>
+          <button type="button" role="radio" aria-checked={kind === "member"} onClick={() => setKind("member")}>Group members</button>
+        </div>
+      )}
       {kind === "member" && <p className="small muted">Everyone in the group is an option (except whoever it&apos;s about).</p>}
       {kind === "choice" && (
         <div className="stack">
@@ -102,25 +105,7 @@ export function NewCallForm({
         </div>
       )}
 
-      <span className="label">About someone? They can&apos;t pick.</span>
-      <div className="people-picker" role="radiogroup" aria-label="About someone">
-        <button type="button" role="radio" aria-checked={subject === ""} onClick={() => setSubject("")} className="pill">
-          Nobody
-        </button>
-        {members.map((m) => (
-          <button
-            key={m.userId}
-            type="button"
-            role="radio"
-            aria-checked={subject === m.userId}
-            onClick={() => setSubject(m.userId)}
-            className="pill"
-          >
-            <Avatar name={m.displayName} color={faces[m.userId]} size={22} />
-            {m.displayName}
-          </button>
-        ))}
-      </div>
+      <FriendQuestion friends={members} about={about} onAbout={setAbout} subject={subject} onSubject={setSubject} />
 
       <span className="label">Picks close</span>
       <div className="people-picker" role="radiogroup" aria-label="Picks close">
@@ -148,14 +133,14 @@ export function NewCallForm({
       )}
 
       <details>
-        <summary className="small">The result comes later than that?</summary>
+        <summary className="small">Set a custom end date</summary>
         <div className="stack" style={{ marginTop: 8 }}>
-          <label htmlFor="event">Result known</label>
+          <label htmlFor="event">End date and time</label>
           <input id="event" type="datetime-local" value={eventLocal} min={lockLocal} onChange={(e) => setEventLocal(e.target.value)} />
         </div>
       </details>
 
-      <Submit>Post call</Submit>
+      <Submit>{about === "yes" && !members.length ? "Save private draft" : "Post call"}</Submit>
       {state?.error && (
         <p className="error" role="alert">
           {state.error}

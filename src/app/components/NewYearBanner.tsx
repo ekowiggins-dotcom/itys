@@ -17,8 +17,8 @@ export function NewYearBanner({ season, children }: { season: NewYearSeason; chi
       </p>
       <p className="new-year-text">
         {season.before
-          ? "Lock in your guesses by New Year’s Eve. Find out who was right in January."
-          : "Lock in your guesses for the year ahead. Then find out who was right."}
+          ? `Make predictions for New Year’s Eve, ${season.year} or both. Add or remove questions, then invite friends to answer in secret.`
+          : "Pick questions for January or the whole year. Add or remove questions, then invite friends to answer in secret."}
       </p>
       {children}
     </div>

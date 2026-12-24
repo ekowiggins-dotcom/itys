@@ -6,6 +6,7 @@ import { AppMarker } from "./AppMarker";
 import { NativeBridge } from "./NativeBridge";
 import { proProductIds } from "@/server/subscriptions";
 import { getDb } from "@/server/db";
+import { pendingApprovals } from "@/server/groups";
 import { unreadCount } from "@/server/notifications";
 import { currentUser } from "@/server/session";
 import "./globals.css";
@@ -42,7 +43,11 @@ function BellIcon() {
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
   const user = await currentUser();
-  const unread = user ? await unreadCount(await getDb(), user) : 0;
+  const db = user ? await getDb() : null;
+  const [unread, requests] = user && db ? await Promise.all([unreadCount(db, user), pendingApprovals(db, user)]) : [0, []] as const;
+  const approvals = requests.reduce((sum, r) => sum + r.total, 0);
+  const badge = unread + approvals;
+  const bellLabel = ["Notifications", unread && `${unread} unread`, approvals && `${approvals} join ${approvals === 1 ? "request" : "requests"}`].filter(Boolean).join(", ");
   return (
     <html lang="en" className={`${display.variable} ${body.variable}`}>
       <body>
@@ -55,9 +60,9 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
           </Link>
           {user && (
             <nav className="row">
-              <Link href="/notifications" className="bell" aria-label={unread ? `Notifications, ${unread} unread` : "Notifications"}>
+              <Link href="/notifications" className="bell" aria-label={bellLabel}>
                 <BellIcon />
-                {unread > 0 && <span className="badge">{unread > 99 ? "99+" : unread}</span>}
+                {badge > 0 && <span className="badge">{badge > 99 ? "99+" : badge}</span>}
               </Link>
               <Link href="/settings" aria-label="Settings">
                 <Avatar name={user.name ?? user.email ?? "You"} color="var(--lime)" size={44} />
