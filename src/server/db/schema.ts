@@ -182,6 +182,8 @@ export const calls = pgTable(
     authorId: uuid("author_id").references(() => users.id, { onDelete: "set null" }),
     /** The member this call is about, if any. They can't pick on it. */
     subjectId: uuid("subject_id").references(() => users.id, { onDelete: "set null" }),
+    /** Accounts that released the tagged name. Only the server sees this list. */
+    previousSubjectIds: uuid("previous_subject_ids").array().notNull().default(sql`'{}'::uuid[]`),
     /** Stable even before the friend signs in. Never resolve this by matching an account's display name. */
     subjectPlaceId: uuid("subject_place_id").references(() => invitePlaces.id),
     text: text("text").notNull(),

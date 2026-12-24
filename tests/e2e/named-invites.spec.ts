@@ -107,6 +107,9 @@ test("tap to join, extra name approval and a private step in the year round", as
   await expect(leo.locator(".my-name")).toContainText("Playing as Leo");
   await expect(leo.locator("dialog[open]")).toHaveCount(0);
   await shot(leo, "18-fixed", ".my-name");
+  // Check the server response too, including the serialized data for the year round.
+  expect(await leo.content()).not.toContain("marathon");
+  expect(await (await leo.reload())!.text()).not.toContain("marathon");
   // Reproduce the alternative path: a pick was saved while using the wrong name.
   await wrong.click();
   await btn(leo, "Play as Maya").click();
@@ -142,10 +145,9 @@ test("tap to join, extra name approval and a private step in the year round", as
     await expect(leo.getByRole("tab", { name: String(season.year) })).toHaveAttribute("aria-selected", "true");
     await leo.getByRole("tab", { name: "All calls" }).click();
   }
-  const vote = leo.locator(".call", { hasText: secret });
-  await vote.getByRole("button", { name: "Yes", exact: true }).click();
-  await expect(vote.getByRole("button", { name: /Yes, your pick/ })).toBeVisible();
-  await shot(leo, "08-vote", ".call:has-text('marathon')");
+  // An admin reset and rejoin must not restore this account's access either.
+  expect(await leo.content()).not.toContain("marathon");
+  expect(await (await leo.reload())!.text()).not.toContain("marathon");
 
   const extra = await browser.newContext(opts);
   const sam = await extra.newPage();
@@ -173,6 +175,12 @@ test("tap to join, extra name approval and a private step in the year round", as
   await btn(page, "Approve").click();
   await sam.waitForURL(url, { timeout: 25_000 });
   await expect(request).toHaveCount(0);
+  // A different account that never held Maya's place can still answer normally.
+  if (list) await sam.getByRole("tab", { name: "All calls" }).click();
+  const vote = sam.locator(".call", { hasText: secret });
+  await vote.getByRole("button", { name: "Yes", exact: true }).click();
+  await expect(vote.getByRole("button", { name: /Yes, your pick/ })).toBeVisible();
+  await shot(sam, "08-vote", ".call:has-text('marathon')");
   await extra.close();
 
   const recordVideo = process.env.RECORD_ROUND ? { dir: info.outputPath("round"), size: opts.viewport } : undefined;

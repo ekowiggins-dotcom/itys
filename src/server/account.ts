@@ -6,7 +6,7 @@
  *   reports and blocks go with it. Calls they wrote stay for the group, shown as by "Former member".
  * Names are never copied into other rows, so nothing else keeps them.
  */
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import type { User } from "./auth";
 import { calls, members, users } from "./db/schema";
 import type { Db } from "./db/types";
@@ -40,6 +40,10 @@ export async function deleteAccount(db: Db, user: User, now = new Date(), fetche
         })
         .where(eq(calls.id, c.id));
     }
+    // Only full account deletion removes this history. Leaving a group must keep it.
+    await tx.update(calls)
+      .set({ previousSubjectIds: sql`array_remove(${calls.previousSubjectIds}, ${user.id}::uuid)` })
+      .where(sql`${user.id}::uuid = ANY(${calls.previousSubjectIds})`);
     await tx.delete(users).where(eq(users.id, user.id));
   });
 }

@@ -139,7 +139,9 @@ Only people entering a new name on the shared link need approval. Their name sta
 
 Claiming a listed name attaches all its tagged calls, including settled ones, to the account before admission in the same transaction. A pending request confers no membership. Both admission paths lock the group, enforce capacity and retain the original identity on rejoin.
 
-Before their first saved pick in a named group, friends can tap Wrong name? above the questions. Switching to another available name frees the old place and keeps the same membership. If their name is missing, they can release the old place and request approval for a new one. Cancelling or failing validation keeps their original place. Visibility follows the selected name. Before answering, someone who deliberately switches names could see a question hidden under their earlier name.
+Before their first saved pick in a named group, friends can tap Wrong name? above the questions. Switching to another available name frees the old place and keeps the same membership. If their name is missing, they can release the old place and request approval for a new one. Cancelling or failing validation keeps their original place. Releasing a name records the account on every question already attached to that name, including settled questions. The account cannot see those questions or their results again, even after reassignment, admin reset, leaving or rejoining. The current holder of the name sees a private card. Previous holders see no card and cannot answer, settle or review the question. This adds no extra step to joining.
+
+Migration 0020 keeps current tags intact and starts tracking released accounts. Previous versions discarded the link when a name was released, so assignments already released before this update cannot be reconstructed.
 
 The first saved answer sets a permanent flag on the account’s membership in this group. Failed picks, skipped private cards and answers in other groups do not lock this selection. Withdrawing a pick, rejoining and admin resets do not clear the flag. Migration 0019 initializes it from existing picks and votes.
 

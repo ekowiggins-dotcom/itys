@@ -15,6 +15,10 @@ type Row = [string, Partial<CallState>, { userId: string | null; isMember: boole
  * Fields not listed in a row must be false.
  */
 const table: Row[] = [
+  ["released name, open and unclaimed", { lockAt: before, subjectPlaceId: "spot", previousSubjectIds: [ME] }, { userId: ME, isMember: true }, {}],
+  ["released name, new owner, dispute", { lockAt: after, status: "disputed", subjectId: SUBJECT, previousSubjectIds: [ME] }, { userId: ME, isMember: true }, {}],
+  ["released name, final result", { lockAt: after, status: "settled", subjectId: SUBJECT, previousSubjectIds: [ME], result: "yes" }, { userId: ME, isMember: true }, {}],
+  ["reclaimed name, still private", { lockAt: after, status: "settled", subjectId: ME, previousSubjectIds: [ME] }, { userId: ME, isMember: true }, { canSeePlaceholder: true }],
   ["member, open", { lockAt: before }, { userId: ME, isMember: true }, { canSeeCall: true, canSeePickCount: true, canSeeOwnPick: true, canPick: true, canInvite: true }],
   ["member, open call about someone else", { lockAt: before, subjectId: SUBJECT }, { userId: ME, isMember: true }, { canSeeCall: true, canSeePickCount: true, canSeeOwnPick: true, canPick: true }],
   ["member, locked", { lockAt: after }, { userId: ME, isMember: true }, { canSeeCall: true, canSeePickCount: true, canSeeOwnPick: true, canSeeSplit: true }],

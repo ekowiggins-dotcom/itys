@@ -11,7 +11,7 @@ import { emit, groupMemberIds } from "./notify";
 import { REMINDER_BEFORE_LOCK_MS } from "./timing";
 import { assertNotFrozen } from "./subscriptions";
 import { hit, LIMITS } from "./rate-limit";
-import { callVisibility, isLocked } from "./visibility";
+import { callVisibility, isLocked, isPreviousSubject } from "./visibility";
 
 /** Picks must stay open for at least this long after a call is made, so friends have time to see it. */
 export const MIN_LOCK_LEAD_MS = 60 * 60_000;
@@ -159,6 +159,8 @@ export async function callForUpdate(tx: Tx, user: User, callId: string) {
   const [call] = await tx.select().from(calls).where(eq(calls.id, callId)).for("update");
   if (!call) throw notFound("Call");
   await requireMember(tx, user, call.groupId);
+  // A saved URL or stale form cannot restore access after switching names.
+  if (isPreviousSubject(call, user.id)) throw notFound("Call");
   return call;
 }
 

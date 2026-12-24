@@ -3,7 +3,7 @@
  * Tagged friends receive only a generic notice. Results follow the call's visibility rules.
  */
 import { and, count, desc, eq, inArray, isNull, lte } from "drizzle-orm";
-import { callVisibility } from "./visibility";
+import { callVisibility, isPreviousSubject } from "./visibility";
 import type { User } from "./auth";
 import { calls, groups, invitePlaces, members, notifications, scores, type NotificationType } from "./db/schema";
 import type { Db } from "./db/types";
@@ -139,7 +139,12 @@ export async function renderNotifications(db: Db, userId: string, rows: (typeof 
   };
 
   const now = new Date();
-  return visible.map((r): RenderedNotification => {
+  // Recheck queued inbox, push and email entries against the current privacy rules.
+  const permitted = visible.filter((r) => {
+    const c = r.callId ? callOf.get(r.callId) : undefined;
+    return !c || !isPreviousSubject(c, userId);
+  });
+  return permitted.map((r): RenderedNotification => {
     const c = r.callId ? callOf.get(r.callId) : undefined;
     // Cancelled calls disappear from the group page, so their notifications show without the call's text.
     // Hidden or removed calls never show their text in notifications.

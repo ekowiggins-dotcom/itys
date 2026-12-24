@@ -19,19 +19,20 @@ import { requireMember } from "./groups";
 import { advance, nextActionAt } from "./lifecycle";
 import { emit } from "./notify";
 import { z } from "zod";
+import { isProtectedSubject, type CallSubjects } from "./visibility";
 
 export const REPORTS_TO_HIDE = 2;
 export type ReportReason = "about_me" | "hurtful" | "private" | "spam" | "other";
 type Call = typeof calls.$inferSelect;
 
 /** Who reviews a hidden call: the admin, unless they wrote it or it's about them. */
-export async function reviewerFor(tx: Db | Tx, c: Pick<Call, "groupId" | "authorId" | "subjectId">) {
+export async function reviewerFor(tx: Db | Tx, c: Pick<Call, "groupId" | "authorId"> & CallSubjects) {
   const rows = await tx
     .select({ userId: members.userId, role: members.role })
     .from(members)
     .where(and(eq(members.groupId, c.groupId), isNull(members.leftAt)))
     .orderBy(asc(members.joinedAt));
-  const ok = (id: string) => id !== c.authorId && id !== c.subjectId;
+  const ok = (id: string) => id !== c.authorId && !isProtectedSubject(c, id);
   const admin = rows.find((r) => r.role === "admin");
   if (admin && ok(admin.userId)) return admin.userId;
   return rows.find((r) => ok(r.userId))?.userId ?? null;

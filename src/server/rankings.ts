@@ -11,6 +11,7 @@ import { calls, groups, members, scores } from "./db/schema";
 import type { Db } from "./db/types";
 import { requireMember } from "./groups";
 import { weekRange } from "./time";
+import { isProtectedSubject, type CallSubjects } from "./visibility";
 
 export const MIN_SHARE = 0.6;
 /** All-time tables also need a few calls before you're ranked. */
@@ -35,13 +36,13 @@ export type RankingRow = {
 export type Ranking = { period: Period; from: Date | null; to: Date | null; calls: number; rows: RankingRow[] };
 
 type MemberInfo = { userId: string; name: string; joinedAt: Date };
-type CountedCall = { id: string; lockAt: Date; subjectId: string | null };
+type CountedCall = CallSubjects & { id: string; lockAt: Date };
 type Score = { callId: string; userId: string; points: number; correct: boolean };
 
 /** Pure ranking maths, kept separate from the queries so it's easy to test. */
 export function rank(membersIn: MemberInfo[], counted: CountedCall[], scoreRows: Score[], minPicks: number): RankingRow[] {
   const rows = membersIn.map((m): RankingRow => {
-    const eligible = counted.filter((c) => c.subjectId !== m.userId && m.joinedAt <= c.lockAt).length;
+    const eligible = counted.filter((c) => !isProtectedSubject(c, m.userId) && m.joinedAt <= c.lockAt).length;
     const mine = scoreRows.filter((s) => s.userId === m.userId);
     const points = mine.reduce((a, s) => a + s.points, 0);
     const correct = mine.filter((s) => s.correct).length;
@@ -89,7 +90,7 @@ export async function rankingFor(db: Db, user: User, groupId: string, period: Pe
   const callIds = [...new Set(scoreRows.map((s) => s.callId))];
   const counted = callIds.length
     ? await db
-        .select({ id: calls.id, lockAt: calls.lockAt, subjectId: calls.subjectId })
+        .select({ id: calls.id, lockAt: calls.lockAt, subjectId: calls.subjectId, previousSubjectIds: calls.previousSubjectIds })
         .from(calls)
         .where(inArray(calls.id, callIds))
     : [];

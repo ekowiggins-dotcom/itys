@@ -1,0 +1,1 @@
+ALTER TABLE "calls" ADD COLUMN "previous_subject_ids" uuid[] DEFAULT '{}'::uuid[] NOT NULL;

@@ -6,7 +6,7 @@ import { MIN_PICKERS } from "./scoring";
 import type { Db } from "./db/types";
 import { requireMember } from "./groups";
 import { disputeEndsAt, SETTLER_GRACE_MS, voteState, VOID } from "./lifecycle";
-import { callVisibility, isLocked } from "./visibility";
+import { callVisibility, isLocked, isPreviousSubject, isProtectedSubject } from "./visibility";
 
 /** A call as one member sees it. Built only from what callVisibility allows. */
 export type CallView = {
@@ -90,7 +90,7 @@ export async function callsForMember(db: Db, user: User, groupId: string, now = 
   // Calls by people you've blocked don't show up for you, except one you're settling (so it still gets a result).
   for (let i = rows.length - 1; i >= 0; i--) {
     const r = rows[i];
-    if (r.authorId && blocked.has(r.authorId) && r.settlerId !== user.id) rows.splice(i, 1);
+    if (isPreviousSubject(r, user.id) || (r.authorId && blocked.has(r.authorId) && r.settlerId !== user.id)) rows.splice(i, 1);
   }
   if (rows.length === 0) return [];
 
@@ -157,7 +157,7 @@ export async function callsForMember(db: Db, user: User, groupId: string, now = 
       awaitingResult && (user.id === c.settlerId || settlerGone || now >= openToAllAt);
 
     const disputeEnd = disputeEndsAt(c);
-    const voters = pickers.filter((p) => active.has(p.userId) && p.userId !== c.proposedBy && p.userId !== c.subjectId);
+    const voters = pickers.filter((p) => active.has(p.userId) && p.userId !== c.proposedBy && !isProtectedSubject(c, p.userId));
     const amVoter = voters.some((p) => p.userId === user.id);
     const vs = votesByCall.get(c.id);
     const canDispute = c.status === "proposed" && !!disputeEnd && now < disputeEnd && amVoter;
@@ -186,7 +186,7 @@ export async function callsForMember(db: Db, user: User, groupId: string, now = 
       canCancel: c.status === "active" && !isLocked(c, now) && (c.authorId === user.id || me.role === "admin"),
       myPick: v.canSeeOwnPick ? myPick : null,
       pickCount: v.canSeePickCount ? total : null,
-      eligibleCount: active.size - (c.subjectId && active.has(c.subjectId) ? 1 : 0),
+      eligibleCount: [...active].filter((id) => !isProtectedSubject(c, id)).length,
       split: v.canSeeSplit ? Object.fromEntries(perOption.map((x) => [x.optionKey, x.n])) : null,
 
       settler: label(c.settlerId),
