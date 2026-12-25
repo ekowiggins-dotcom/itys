@@ -83,7 +83,7 @@ export function PasteInvite({ signedIn = false }: { signedIn?: boolean }) {
         {!fallback && <div ref={slotRef} className="invite-paste-slot" />}
       </div>
       {fallback && (
-        <input aria-label="Paste invite link" placeholder="Press and hold to paste your invite" autoComplete="off"
+        <input type="text" aria-label="Paste invite link" placeholder="Press and hold to paste your invite" autoComplete="off"
           spellCheck={false} autoCapitalize="none" onChange={e => {
             const path = pastedPath(e.currentTarget.value, location.origin);
             e.currentTarget.value = "";

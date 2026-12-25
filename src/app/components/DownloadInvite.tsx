@@ -30,7 +30,7 @@ export function DownloadInvite({ path }: { path: string }) {
       {manual ? (
         <>
           <label htmlFor="copy-invite">Select and copy your invite before downloading.</label>
-          <input id="copy-invite" readOnly value={manual} onFocus={e => e.currentTarget.select()} />
+          <input type="text" id="copy-invite" readOnly value={manual} onFocus={e => e.currentTarget.select()} />
         </>
       ) : (
         <button type="button" onClick={copyAndDownload}>Copy invite &amp; download Who’ll</button>
