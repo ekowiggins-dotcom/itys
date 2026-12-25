@@ -5,7 +5,15 @@ import WebKit
 /// Only UIKit's explicit paste action can provide text. Never read the general pasteboard.
 @available(iOS 16.0, *)
 private final class InvitePasteView: UIView {
-    private let control = UIPasteControl()
+    // The default frame initializer can render an unlabeled rectangle. Configure both colors
+    // and the system-provided, localized label explicitly so the action is visible.
+    private let control: UIPasteControl = {
+        let config = UIPasteControl.Configuration()
+        config.displayMode = .iconAndLabel
+        config.baseBackgroundColor = .black
+        config.baseForegroundColor = .white
+        return UIPasteControl(configuration: config)
+    }()
     var onInvite: ((String?) -> Void)?
 
     init() {
