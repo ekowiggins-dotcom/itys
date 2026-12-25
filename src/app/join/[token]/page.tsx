@@ -6,7 +6,7 @@ import { ActionForm, Submit } from "../../ui";
 import { getDb } from "@/server/db";
 import { AppError } from "@/server/errors";
 import { invitePreview } from "@/server/groups";
-import { GetTheApp } from "../../components/GetTheApp";
+import { DownloadInvite } from "../../components/DownloadInvite";
 import { appOrigin, clientIp, currentUser, isAppRequest } from "@/server/session";
 import { appBannerMeta } from "@/lib/app-client";
 
@@ -75,12 +75,12 @@ export default async function Join({ params }: PageProps<"/join/[token]">) {
           make room for more with Who’ll Pro. Ask them, then open this link again.
         </p>
       ) : !user && !(await isAppRequest()) ? (
-        <GetTheApp invite />
+        <DownloadInvite path={here} />
       ) : !user ? (
         <Link href={`/login?next=${encodeURIComponent(here)}`}>
           <button type="button">Sign in to join</button>
         </Link>
-      ) : !user.name ? (
+      ) : !user.name && !choices ? (
         <Link href={`/welcome?next=${encodeURIComponent(here)}`}>
           <button type="button">Continue</button>
         </Link>
@@ -93,6 +93,7 @@ export default async function Join({ params }: PageProps<"/join/[token]">) {
             </ActionForm>
           ) : (
             <div className="stack who-joins">
+              {!user.name && <p className="small muted">The name you choose here will also be your default in Who’ll.</p>}
               {choices.names.length > 0 && (
                 <ActionForm action={claimInviteAction}>
                   <input type="hidden" name="token" value={token} />
@@ -114,7 +115,7 @@ export default async function Join({ params }: PageProps<"/join/[token]">) {
                   <ActionForm action={requestToJoinAction}>
                     <input type="hidden" name="token" value={token} />
                     <label htmlFor="new-name">Your name in this group</label>
-                    <input type="text" name="displayName" id="new-name" defaultValue={user.name} required maxLength={30} />
+                    <input type="text" name="displayName" id="new-name" defaultValue={user.name ?? ""} required maxLength={30} />
                     <p className="muted small">New names need the group admin’s approval.</p>
                     <Submit variant="secondary">Request to join</Submit>
                   </ActionForm>
@@ -128,7 +129,7 @@ export default async function Join({ params }: PageProps<"/join/[token]">) {
           <ActionForm action={joinGroupAction}>
             <input type="hidden" name="token" value={token} />
             <label htmlFor="displayName">Your name in this group</label>
-            <input id="displayName" type="text" name="displayName" defaultValue={user.name} required maxLength={30} />
+            <input id="displayName" type="text" name="displayName" defaultValue={user.name ?? ""} required maxLength={30} />
             <Submit>{list ? "Join and make my picks" : "Join group"}</Submit>
           </ActionForm>
         </div>

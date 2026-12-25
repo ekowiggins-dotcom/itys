@@ -20,7 +20,8 @@ concurrency:
 
 jobs:
   testflight:
-    runs-on: macos-26
+    # Use the standard Intel pool when hosted Apple silicon capacity is limited.
+    runs-on: macos-26-intel
     timeout-minutes: 60
     env:
       BUNDLE_ID: app.wholl.ios

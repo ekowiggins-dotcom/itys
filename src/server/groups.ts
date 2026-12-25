@@ -291,6 +291,13 @@ export async function invitePreview(db: Db, token: string, ip: string, user: Use
   return { groupId: group.id, name: group.name, color, ...(choices ? { choices } : {}), memberCount: n, full: n >= MAX_MEMBERS, needsPro, alreadyMember, list };
 }
 
+/** A first-time Apple sign-in may have no name. Only save a validated, successful selection. */
+async function defaultInviteName(tx: Tx, user: User, name: string) {
+  if (user.name) return;
+  await tx.update(users).set({ name: nameSchema.parse(name) })
+    .where(and(eq(users.id, user.id), isNull(users.name)));
+}
+
 /** One tap on a listed name is consent to join. Never claim on a preview or link unfurl. */
 export async function claimInvite(db: Db, user: User, token: string, placeId: string, ip: string, now = new Date()) {
   await hit(db, LIMITS.joinByIp, ip, now);
@@ -300,6 +307,7 @@ export async function claimInvite(db: Db, user: User, token: string, placeId: st
     await checkNewGuest(tx, group.id, user);
     const claim = await bindPlace(tx, group.id, user, placeId, token === group.inviteToken ? null : token, now);
     await addMember(tx, group.id, user, claim.name, now);
+    await defaultInviteName(tx, user, claim.name);
     await tx.delete(joinRequests).where(and(eq(joinRequests.groupId, group.id), eq(joinRequests.userId, user.id)));
     await notifyTagged(tx, group.id, user, claim.tagged, now);
     return group.id;
@@ -315,6 +323,7 @@ export async function requestToJoin(db: Db, user: User, token: string, name: str
     if (!group?.namedInvites) throw new AppError("invalid", "Ask the host for a current invite.");
     if (token !== group.inviteToken) throw new AppError("invalid", "Use the shared link to add a name.");
     await queueExtraName(tx, group.id, user, name, now);
+    await defaultInviteName(tx, user, name);
     return group.id;
   });
 }

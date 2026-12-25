@@ -5,9 +5,8 @@
     provisioning profile per bundle ID. Writes signing.p12 (+ password) and the profiles to out_dir,
     installs the profiles for Xcode, and prints "bundle_id=profile name" lines.
 
-Certificates made by earlier runs are rotated out at the start of the next run (keeping the newest),
-so nothing is revoked right after an upload and the account never hits Apple's certificate limit.
-Only App Store profiles this script named ("CI ...") are ever deleted.
+Never revoke a team certificate or delete provisioning profiles during a build.
+If Apple has no free slot, stop before signing and report the quota error.
 """
 import base64, json, os, secrets, sys, time, urllib.error, urllib.request
 import jwt
@@ -41,17 +40,6 @@ def call(tok, method, path, body=None):
 def setup(keyfile, key_id, issuer, out, run_id, *bundles):
     tok = token(open(keyfile).read(), key_id, issuer)
     os.makedirs(out, exist_ok=True)
-
-    # Old CI profiles first (they point at certificates we may revoke), then rotate certificates.
-    for p in call(tok, 'GET', '/profiles?limit=200&fields[profiles]=name')['data']:
-        if p['attributes']['name'].startswith('CI '):
-            call(tok, 'DELETE', f'/profiles/{p["id"]}')
-    certs = [c for c in call(tok, 'GET', '/certificates?limit=200')['data']
-             if c['attributes']['certificateType'] in ('DISTRIBUTION', 'IOS_DISTRIBUTION')]
-    certs.sort(key=lambda c: c['attributes'].get('expirationDate') or '')
-    for c in certs[:-1]:  # keep only the newest, so the new one fits under Apple's limit
-        call(tok, 'DELETE', f'/certificates/{c["id"]}')
-        print('rotated out an older distribution certificate')
 
     key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     csr = x509.CertificateSigningRequestBuilder().subject_name(x509.Name([

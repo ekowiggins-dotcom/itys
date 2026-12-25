@@ -6,6 +6,7 @@ class AppViewController: CAPBridgeViewController {
     override open func capacitorDidLoad() {
         bridge?.registerPluginInstance(WidgetBridgePlugin())
         bridge?.registerPluginInstance(AppleSignInPlugin())
+        if #available(iOS 16.0, *) { bridge?.registerPluginInstance(InvitePastePlugin()) }
         bridge?.registerPluginInstance(SubscriptionsPlugin())
     }
 }

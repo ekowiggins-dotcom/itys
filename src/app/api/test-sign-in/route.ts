@@ -1,3 +1,4 @@
+import { afterSignIn } from "@/lib/invite-transfer";
 import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { startSession } from "@/server/auth";
@@ -22,7 +23,7 @@ export async function GET(req: Request) {
   const [user] = await db.select().from(users).where(eq(users.email, email));
   const { sessionToken, expiresAt } = await startSession(db, user.id);
   const next = safeNext(url.searchParams.get("next"));
-  const dest = user.name ? next : `/welcome?next=${encodeURIComponent(next)}`;
+  const dest = afterSignIn(next, user.name);
   const res = NextResponse.redirect(new URL(dest, url));
   res.cookies.set(SESSION_COOKIE, sessionToken, { httpOnly: true, sameSite: "lax", path: "/", expires: expiresAt });
   return res;

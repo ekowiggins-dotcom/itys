@@ -2589,3 +2589,9 @@ ul.list li.selected-member form.row { flex-wrap: wrap; justify-content: flex-sta
 .my-name > span { min-width: 0; overflow-wrap: anywhere; font-size: var(--fs-sm); }
 .my-name > .link { flex: none; width: auto; color: var(--later); font-weight: 700; padding-inline: 0; }
 .my-name .who-joins { overflow-wrap: anywhere; }
+
+.invite-transfer { margin-block: var(--s3); }
+.invite-transfer :is(h2, p) { margin: 0; }
+.invite-paste-line { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); flex-wrap: wrap; }
+.invite-paste-slot { width: 124px; height: 48px; }
+.invite-transfer input { min-width: 0; width: 100%; }

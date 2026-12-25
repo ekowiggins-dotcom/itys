@@ -11,7 +11,8 @@ jobs:
     # Builds the app and its widget for the simulator, unsigned: checks the native code compiles without
     # needing a Mac or Apple certificates. Signing and TestFlight come later (see docs/IOS.md).
     # Same Mac and Xcode as the TestFlight workflow: Meta's SDK needs the newer Swift compiler.
-    runs-on: macos-26
+    # Use the standard Intel pool when hosted Apple silicon capacity is limited.
+    runs-on: macos-26-intel
     env:
       APP_ORIGIN: https://wholl.example
     steps:

@@ -1,6 +1,9 @@
 import { reviewLoginAction } from "../actions";
 import { GetTheApp } from "../components/GetTheApp";
 import { ActionForm, Submit } from "../ui";
+import { isPasteDestination, invitePath } from "@/lib/invite-transfer";
+import { DownloadInvite } from "../components/DownloadInvite";
+import { PasteInvite } from "../components/PasteInvite";
 import { AppleButton } from "./AppleButton";
 import { NewYearBanner } from "../components/NewYearBanner";
 import { newYearSeason } from "@/lib/season";
@@ -32,7 +35,7 @@ export default async function Login({ searchParams }: PageProps<"/login">) {
     return (
       <>
         <h1>Get Who’ll on your iPhone</h1>
-        <GetTheApp invite={next.startsWith("/join/") || next.startsWith("/c/")} />
+        {invitePath(next) ? <DownloadInvite path={next} /> : <GetTheApp invite={next.startsWith("/c/")} />}
         <ReviewDoor next={next} />
         <LegalFooter />
       </>
@@ -43,7 +46,12 @@ export default async function Login({ searchParams }: PageProps<"/login">) {
     <>
       {season && <NewYearBanner season={season} />}
       <h1>Sign in</h1>
-      <p className="muted">One tap with your Apple ID. No password, no new account to remember.</p>
+      {isPasteDestination(next) ? (
+        <p className="card" role="status">Invite ready. Sign in with Apple to choose your name in the group.</p>
+      ) : (
+        <p className="muted">One tap with your Apple ID. No password, no new account to remember.</p>
+      )}
+      {next === "/groups" && <PasteInvite />}
       <AppleButton next={next} />
       <ReviewDoor next={next} />
       <LegalFooter />
