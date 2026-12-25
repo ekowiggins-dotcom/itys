@@ -1,3 +1,4 @@
+import { PasteInvite } from "../components/PasteInvite";
 import { setNameAction } from "../actions";
 import { ActionForm, Submit } from "../ui";
 import { requireUser, safeNext } from "@/server/session";
@@ -15,6 +16,7 @@ export default async function Welcome({ searchParams }: PageProps<"/welcome">) {
         <input id="name" type="text" name="name" defaultValue={user.name ?? ""} required maxLength={30} />
         <Submit>Continue</Submit>
       </ActionForm>
+      {(!next || next === "/groups") && <PasteInvite signedIn />}
     </>
   );
 }

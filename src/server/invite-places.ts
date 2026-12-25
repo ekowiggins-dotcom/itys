@@ -59,7 +59,7 @@ const symbols = ["🍋", "🍒", "🌵", "🐬", "🦊", "🌻", "🍉", "🚲",
 
 /** Both paths run under the group lock. A returning member must keep their original identity. */
 export async function checkNewGuest(tx: Tx, groupId: string, user: User) {
-  if (!user.name) throw new AppError("invalid", "Set your profile name first.");
+  // A first-time guest can set a default name atomically when claiming or requesting a place.
   const [member] = await tx.select().from(members).where(and(eq(members.groupId, groupId), eq(members.userId, user.id)));
   const [own] = await tx.select({ id: invitePlaces.id }).from(invitePlaces)
     .where(and(eq(invitePlaces.groupId, groupId), eq(invitePlaces.userId, user.id)));

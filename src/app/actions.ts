@@ -24,11 +24,13 @@ import { cancelJoinRequest } from "@/server/invite-places";
 import * as firstCall from "@/server/first-call";
 import { finishFriendDraft, saveFriendDraft } from "@/server/friend-drafts";
 import * as callLists from "@/server/call-lists";
+import { afterSignIn } from "@/lib/invite-transfer";
 import {
   appOrigin,
   clearSessionCookie,
   clientIp,
   requireUser,
+  requireSessionUser,
   safeNext,
   sessionToken,
   isAppRequest,
@@ -95,7 +97,7 @@ export async function appleSignInAction(input: { idToken: string; authorizationC
     await setSessionCookie(sessionToken, expiresAt);
     const next = safeNext(input.next);
     revalidatePath("/", "layout");
-    return { next: user.name ? next : `/welcome?next=${encodeURIComponent(next)}` };
+    return { next: afterSignIn(next, user.name) };
   } catch (e) {
     return { error: toState(e)?.error ?? "Sign in with Apple didn’t work." };
   }
@@ -218,7 +220,7 @@ export async function friendDraftAction(_: FormState, form: FormData): Promise<F
 
 export async function claimInviteAction(_: FormState, form: FormData): Promise<FormState> {
   const token = str(form, "token");
-  const user = await requireUser(`/join/${token}`);
+  const user = await requireSessionUser(`/join/${token}`);
   let groupId: string;
   try {
     groupId = await groups.claimInvite(await getDb(), user, token, str(form, "placeId"), await clientIp());
@@ -231,7 +233,7 @@ export async function claimInviteAction(_: FormState, form: FormData): Promise<F
 
 export async function requestToJoinAction(_: FormState, form: FormData): Promise<FormState> {
   const token = str(form, "token");
-  const user = await requireUser(`/join/${token}`);
+  const user = await requireSessionUser(`/join/${token}`);
   let groupId: string;
   try {
     groupId = await groups.requestToJoin(await getDb(), user, token, str(form, "displayName"), await clientIp());

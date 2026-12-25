@@ -26,6 +26,8 @@
 		87843825286D47F18918CFA5 /* SubscriptionsPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = D037B20DE3024C78AAAE8B5C /* SubscriptionsPlugin.swift */; };
 		0DC7F8F133CC4DA3B47F8385 /* MetaInstalls.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B45E5526C204D60BD65F2CD /* MetaInstalls.swift */; };
 		5A0000000000000000E7A003 /* FacebookCore in Frameworks */ = {isa = PBXBuildFile; productRef = 5A0000000000000000E7A002 /* FacebookCore */; };
+		F96E453FE7B7469297C460CB /* InvitePastePlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9379462DE6E44AC81DD5F9A /* InvitePastePlugin.swift */; };
+		303587598B494E99B7E5045B /* InviteURL.swift in Sources */ = {isa = PBXBuildFile; fileRef = C415E22F4168443EBD8D6CB5 /* InviteURL.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -49,6 +51,8 @@
 		A1D6801CC665424398D0615D /* AppleSignInPlugin.swift */ = {isa = PBXFileReference; name = "AppleSignInPlugin.swift"; path = "AppleSignInPlugin.swift"; sourceTree = "<group>"; fileEncoding = 4; lastKnownFileType = sourcecode.swift; explicitFileType = undefined; includeInIndex = 0; };
 		D037B20DE3024C78AAAE8B5C /* SubscriptionsPlugin.swift */ = {isa = PBXFileReference; name = "SubscriptionsPlugin.swift"; path = "SubscriptionsPlugin.swift"; sourceTree = "<group>"; fileEncoding = 4; lastKnownFileType = sourcecode.swift; explicitFileType = undefined; includeInIndex = 0; };
 		0B45E5526C204D60BD65F2CD /* MetaInstalls.swift */ = {isa = PBXFileReference; name = "MetaInstalls.swift"; path = "MetaInstalls.swift"; sourceTree = "<group>"; fileEncoding = 4; lastKnownFileType = sourcecode.swift; explicitFileType = undefined; includeInIndex = 0; };
+		A9379462DE6E44AC81DD5F9A /* InvitePastePlugin.swift */ = {isa = PBXFileReference; name = "InvitePastePlugin.swift"; path = "InvitePastePlugin.swift"; sourceTree = "<group>"; fileEncoding = 4; lastKnownFileType = sourcecode.swift; explicitFileType = undefined; includeInIndex = 0; };
+		C415E22F4168443EBD8D6CB5 /* InviteURL.swift */ = {isa = PBXFileReference; name = "InviteURL.swift"; path = "InviteURL.swift"; sourceTree = "<group>"; fileEncoding = 4; lastKnownFileType = sourcecode.swift; explicitFileType = undefined; includeInIndex = 0; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -108,6 +112,8 @@
 				A1D6801CC665424398D0615D /* AppleSignInPlugin.swift */,
 				D037B20DE3024C78AAAE8B5C /* SubscriptionsPlugin.swift */,
 				0B45E5526C204D60BD65F2CD /* MetaInstalls.swift */,
+				A9379462DE6E44AC81DD5F9A /* InvitePastePlugin.swift */,
+				C415E22F4168443EBD8D6CB5 /* InviteURL.swift */,
 			);
 			path = App;
 			sourceTree = "<group>";
@@ -239,6 +245,8 @@
 				346A5D9A74B74E7181FDDA60 /* AppleSignInPlugin.swift in Sources */,
 				87843825286D47F18918CFA5 /* SubscriptionsPlugin.swift in Sources */,
 				0DC7F8F133CC4DA3B47F8385 /* MetaInstalls.swift in Sources */,
+				F96E453FE7B7469297C460CB /* InvitePastePlugin.swift in Sources */,
+				303587598B494E99B7E5045B /* InviteURL.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

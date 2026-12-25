@@ -15,10 +15,15 @@ export const currentUser = cache(async (): Promise<User | null> => {
   return userForSession(await getDb(), token);
 });
 
-/** The signed-in user; otherwise redirects to sign-in and comes back to `returnTo` afterwards. */
-export async function requireUser(returnTo: string): Promise<User> {
+/** A named invite can collect the display name itself. Authentication is still mandatory. */
+export async function requireSessionUser(returnTo: string): Promise<User> {
   const user = await currentUser();
   if (!user) redirect(`/login?next=${encodeURIComponent(returnTo)}`);
+  return user;
+}
+
+export async function requireUser(returnTo: string): Promise<User> {
+  const user = await requireSessionUser(returnTo);
   if (!user.name && returnTo !== "/welcome" && !returnTo.startsWith("/welcome?")) {
     redirect(`/welcome?next=${encodeURIComponent(returnTo)}`);
   }

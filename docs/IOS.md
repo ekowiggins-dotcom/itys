@@ -60,7 +60,7 @@ To point the app at your computer while developing, use `APP_ORIGIN=http://<your
 Actions → **TestFlight** → **Run workflow** (or push a tag like `ios-v1.0.1`). On a GitHub-hosted Mac with Xcode 26 it:
 
 1. Syncs the project with `API_BASE` (the live site the app loads) and runs `scripts/ios-setup.mjs`.
-2. Makes a fresh Apple Distribution certificate and App Store profiles for the app and widget through the App Store Connect API (`scripts/ci-signing.py`). Older CI certificates and "CI …" profiles are rotated out.
+2. Makes a fresh Apple Distribution certificate and App Store profiles for the app and widget through the App Store Connect API (`scripts/ci-signing.py`). The job leaves existing team certificates and profiles untouched. If Apple reports a signing limit, check the affected certificates before retrying.
 3. Archives with a timestamp build number (always higher than earlier builds) and uploads to App Store Connect.
 
 It needs the `APPLE_TEAM_ID`, `ASC_KEY_ID`, `ASC_ISSUER_ID` and `ASC_KEY_P8` secrets and the `API_BASE` variable. It warns if the live site's `/api/health` isn't OK, because the app shows the live site.
@@ -70,6 +70,14 @@ It needs the `APPLE_TEAM_ID`, `ASC_KEY_ID`, `ASC_ISSUER_ID` and `ASC_KEY_P8` sec
 - App Store Connect requires a recent Xcode/iOS SDK. Both workflows build with Xcode 26 on a `macos-26` runner.
 - Set `aps-environment` to `production` in `ios/App/App/App.entitlements` for App Store builds (Xcode does this automatically when archiving with a distribution profile).
 - The App Store questionnaire: points are free, can't be bought or cashed out, and there are no prizes. See the product rules in `AGENTS.md`.
+
+## Invites across installation
+
+A shared or personal group invite opened in a browser offers **Copy invite & download Who’ll**. The page copies only the canonical group URL on that tap. If the browser blocks copying, the visitor gets a selectable link before continuing to the App Store.
+
+In 1.2 on iOS 16 and later, use the native Paste button before signing in. Older versions have a manual paste field. Both accept the exact Who’ll origin and a 22-character group token. The native plugin never polls the pasteboard. It forwards only a validated group path. The sign-in URL preserves that destination through cancellation or reload. A missing profile name can be set with the first successful group selection or join request. No selection happens automatically.
+
+On an iPhone, copy a test invite and install a clean build. Tap Paste, cancel Apple sign-in, then sign in again. Confirm you see the correct group's list of names and that an unlisted name requires approval. Check an unrelated link, an expired invite and an overwritten clipboard too. The app cannot recover a link that is no longer on the clipboard.
 
 ## Meta install measurement
 

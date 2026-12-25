@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import { PasteInvite } from "../components/PasteInvite";
 import { firstCallAction } from "../actions";
 import { SetupSteps } from "./SetupSteps";
 import { Submit, TimeZoneInput } from "../ui";
@@ -43,6 +44,7 @@ export function FirstCall({ season, owner }: { season: NewYearSeason | null; own
 
   return (
     <>
+      {editing && !groupName && names.length === 0 && <PasteInvite signedIn />}
       <SetupSteps step={editing ? 1 : 2} />
       {editing && <NameList owner={owner} groupName={groupName} names={names} used={used}
         onChange={setNames} onName={setGroupName} onNext={() => { setEditing(false); window.scrollTo(0, 0); }} />}
