@@ -15,6 +15,18 @@ let pastePlugin: PasteBridge | undefined;
 let nextSlot = 0;
 const invalid = "That isn’t a Who’ll group invite. Copy the original invite link and try again.";
 
+export function JoinWithInvite() {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="stack">
+      <button type="button" className="secondary" aria-expanded={open} onClick={() => setOpen(!open)}>
+        Join with invite
+      </button>
+      {open && <PasteInvite signedIn />}
+    </div>
+  );
+}
+
 export function PasteInvite({ signedIn = false }: { signedIn?: boolean }) {
   const slotRef = useRef<HTMLDivElement>(null);
   const [fallback, setFallback] = useState(false);

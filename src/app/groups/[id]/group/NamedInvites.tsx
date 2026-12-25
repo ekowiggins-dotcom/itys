@@ -25,7 +25,7 @@ export function NamedInvites({ groupId, groupName, url, places, requests }: {
   return (
     <section className="card named-invites stack">
       <h2>Invite your friends</h2>
-      <p className="small muted">Share only with friends. Anyone with this link can tap an available name to join instantly. You approve new names below.</p>
+      <p className="small muted">Share only with friends. Anyone with this link can tap an available name to join or wait for space. You approve new names below.</p>
       <GroupLink url={url} message={message} />
       <div className="name-line">
         <h3>Join requests <span className="count neutral">{requests.length}</span></h3>

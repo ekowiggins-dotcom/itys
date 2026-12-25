@@ -148,6 +148,13 @@
       "when": 1798122048446,
       "tag": "0020_keep_tagged_calls_private",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1798224104543,
+      "tag": "0021_friend_waiting",
+      "breakpoints": true
     }
   ]
 }

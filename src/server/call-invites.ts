@@ -16,6 +16,7 @@ import { callInvites, calls, groups, members, picks, type CallOption } from "./d
 import type { Db, Tx } from "./db/types";
 import { AppError, notFound } from "./errors";
 import { addMember, MAX_MEMBERS, requireMember } from "./groups";
+import { waitForSpace } from "./invite-places";
 import { groupPlan } from "./subscriptions";
 import { hit, LIMITS } from "./rate-limit";
 import { callInviteAllowed, callVisibility } from "./visibility";
@@ -139,7 +140,7 @@ export async function callInvitePreview(
 
 /**
  * Joins the call's group through the invite and, if `optionKey` is given, makes that pick, in one transaction.
- * Returns the group id.
+ * If the group needs Pro, wait for admission without recording a pick.
  */
 export async function joinWithCallInvite(
   db: Db,
@@ -158,9 +159,10 @@ export async function joinWithCallInvite(
     const { call: c } = found;
     // Lock the group, as joinGroup does, so two joins can't both take the last place.
     await tx.select({ id: groups.id }).from(groups).where(eq(groups.id, c.groupId)).for("update");
+    if (optionKey && !c.options.some((o) => o.key === optionKey)) throw new AppError("invalid", "That isn't one of the options.");
+    if (await waitForSpace(tx, c.groupId, user, displayName, null, now)) return { waiting: c.groupId };
     await addMember(tx, c.groupId, user, displayName, now);
     if (optionKey) {
-      if (!c.options.some((o) => o.key === optionKey)) throw new AppError("invalid", "That isn't one of the options.");
       if (callVisibility(c, { userId: user.id, isMember: true }, now).canPick) {
         await tx.update(members).set({ hasAnswered: true }).where(and(eq(members.groupId, c.groupId),
           eq(members.userId, user.id), eq(members.hasAnswered, false)));

@@ -41,6 +41,7 @@ export default async function Join({ params }: PageProps<"/join/[token]">) {
   }
   if (preview.alreadyMember) redirect(`/groups/${preview.groupId}`);
 
+  if (preview.waiting) redirect(`/groups?waiting=${preview.groupId}`);
   const here = `/join/${token}`;
   const list = preview.list;
   const choices = preview.choices;
@@ -69,11 +70,6 @@ export default async function Join({ params }: PageProps<"/join/[token]">) {
       )}
       {preview.full ? (
         <p className="error">This group is full.</p>
-      ) : preview.needsPro ? (
-        <p className="card banner">
-          <strong>This group is full for now.</strong> It has as many people as a free group can have. Whoever made it can
-          make room for more with Who’ll Pro. Ask them, then open this link again.
-        </p>
       ) : !user && !(await isAppRequest()) ? (
         <DownloadInvite path={here} />
       ) : !user ? (
@@ -89,7 +85,7 @@ export default async function Join({ params }: PageProps<"/join/[token]">) {
           {choices.rejoining ? (
             <ActionForm action={joinGroupAction}>
               <input type="hidden" name="token" value={token} />
-              <Submit>Rejoin with my name</Submit>
+              <Submit>{preview.needsPro ? "Join waiting list" : "Rejoin with my name"}</Submit>
             </ActionForm>
           ) : (
             <div className="stack who-joins">
@@ -98,7 +94,9 @@ export default async function Join({ params }: PageProps<"/join/[token]">) {
                 <ActionForm action={claimInviteAction}>
                   <input type="hidden" name="token" value={token} />
                   <h2>{choices.personal ? `Invite for ${choices.names[0].name}` : "Which name is yours?"}</h2>
-                  <p className="muted small">Tap your name to join. You can change it until your first answer.</p>
+                  <p className="muted small">{preview.needsPro
+                    ? "The group is full. Tap your name to let the host know you’re waiting. You’ll join automatically when there’s room."
+                    : "Tap your name to join. You can change it until your first answer."}</p>
                   <div className="join-options">
                     {choices.names.map((p) => (
                       <button type="submit" key={p.id} name="placeId" value={p.id}
@@ -130,7 +128,8 @@ export default async function Join({ params }: PageProps<"/join/[token]">) {
             <input type="hidden" name="token" value={token} />
             <label htmlFor="displayName">Your name in this group</label>
             <input id="displayName" type="text" name="displayName" defaultValue={user.name ?? ""} required maxLength={30} />
-            <Submit>{list ? "Join and make my picks" : "Join group"}</Submit>
+            {preview.needsPro && <p className="small muted">The group is full. We’ll notify the host and add you automatically when there’s room.</p>}
+            <Submit>{preview.needsPro ? "Join waiting list" : list ? "Join and make my picks" : "Join group"}</Submit>
           </ActionForm>
         </div>
       )}

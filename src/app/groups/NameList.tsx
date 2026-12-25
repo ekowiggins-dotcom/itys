@@ -64,7 +64,7 @@ export function NameList({ owner, names, groupName, used, onChange, onName, onNe
           <p className="small muted">{names.length || name.trim()
             ? "Listed friends tap their name to join. You approve anyone who adds a new name."
             : "You can leave the list empty for an open group. Anyone with the link can then join."}</p>
-          {names.length > 3 && <p className="small muted">Groups of more than four people need Who’ll Pro.</p>}
+          {names.length > 3 && <p className="small muted">Add everyone now for free. You and the first three friends can play free. You’ll need Who’ll Pro for a fifth person to join.</p>}
         </div>
       </div>
       <button type="submit">Choose questions →</button>

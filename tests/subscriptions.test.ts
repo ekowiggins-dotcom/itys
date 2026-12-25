@@ -7,6 +7,14 @@ import { callInvitePreview, createCallInvite, joinWithCallInvite } from "@/serve
 import { createCall, pick } from "@/server/calls";
 import { groups, subscriptions } from "@/server/db/schema";
 import type { Db } from "@/server/db/types";
+import { callsForMember } from "@/server/call-views";
+import { startWithCallList } from "@/server/call-lists";
+import { registerDevice } from "@/server/devices";
+import { deliverOutbox } from "@/server/delivery";
+import { inbox } from "@/server/notifications";
+import { cancelJoinRequest, myJoinRequests } from "@/server/invite-places";
+import { fillWaitingGroups } from "@/server/waiting";
+import { adminInvites, adminJoinRequests, claimInvite, requestToJoin, resetInvite, reviewJoinRequest } from "@/server/groups";
 import { createGroup, groupForMember, invitePreview, joinGroup, leaveGroup } from "@/server/groups";
 import { verifyAppStoreJws, type TransactionPayload } from "@/server/storekit";
 import { groupPlan, handleNotification, hasPro, proStatus, syncFromApp } from "@/server/subscriptions";
@@ -200,15 +208,113 @@ describe("group size and paused groups", () => {
   const newCall = (user: User, groupId: string, now: Date) =>
     createCall(db, user, groupId, { text: "Will it snow this week?", kind: "yes_no", lockAt: new Date(now.getTime() + 2 * DAY), eventAt: new Date(now.getTime() + 3 * DAY) }, now);
 
+  async function listedFour() {
+    const { user: host, sessionToken } = await signUp(db, "Ada");
+    const { user: guest } = await signUp(db, "AnotherName");
+    const { user: other } = await signUp(db, "Other");
+    const { groupId, callIds } = await startWithCallList(db, host, {
+      groupName: "Weekend crew", timeZone: "UTC", names: ["Bo", "Cem", "Dee", "Maya"], list: "2027",
+      items: [
+        { text: "Will Maya run a marathon?", kind: "yes_no", reservedName: "Maya", lockAt: at(2), eventAt: at(3) },
+        { text: "Will it snow before Sunday?", kind: "yes_no", lockAt: at(2), eventAt: at(3) },
+      ],
+    }, T0);
+    const shared = (await groupForMember(db, host, groupId, T0)).inviteToken!;
+    const names = (await invitePreview(db, shared, ip(), guest, T0))!.choices!.names;
+    const place = names.find(p => p.name === "Maya")!.id;
+    const personal = (await adminInvites(db, host, groupId)).find(p => p.name === "Maya")!.token!;
+    for (const n of names.filter(p => p.id !== place)) {
+      const { user } = await signUp(db, n.name);
+      expect(await claimInvite(db, user, shared, n.id, ip(), T0)).toBe(groupId);
+    }
+    expect((await groupPlan(db, groupId, T0)).memberCount).toBe(4);
+    return { host, sessionToken, guest, other, shared, personal, groupId, place, callId: callIds[0] };
+  }
+
+  it("holds the fifth name, notifies the host once and binds private calls before trial admission", async () => {
+    const { host, sessionToken, guest, other, shared, personal, groupId, place, callId } = await listedFour();
+    await registerDevice(db, host, sessionToken, "b".repeat(64));
+    expect((await invitePreview(db, shared, ip(), null, T0))?.needsPro).toBe(true);
+    expect(await adminJoinRequests(db, host, groupId)).toHaveLength(0);
+    for (const token of [shared, personal]) {
+      expect(await claimInvite(db, guest, token, place, ip(), T0)).toEqual({ waiting: groupId });
+    }
+    expect((await invitePreview(db, shared, ip(), guest, T0))?.waiting).toBe(true);
+    expect((await invitePreview(db, shared, ip(), other, T0))?.choices?.names).toHaveLength(0);
+    await expect(claimInvite(db, other, shared, place, ip(), T0)).rejects.toThrow(/taken/);
+    await expect(callsForMember(db, guest, groupId, T0)).rejects.toThrow();
+    await expect(adminJoinRequests(db, other, groupId)).rejects.toThrow();
+    expect(await adminJoinRequests(db, host, groupId)).toMatchObject([{ name: "Maya", readyAt: T0 }]);
+    const alerts = async () => (await inbox(db, host)).filter(n => n.type === "friend_waiting");
+    const href = `/groups/${groupId}/group`;
+    expect(await alerts()).toMatchObject([{ text: "Maya is waiting to join Weekend crew. Make room with Who’ll Pro.", href }]);
+    const pushes: { body: string; href: string }[] = [];
+    await deliverOutbox(db, { email: async () => {}, push: async (devices, push) => {
+      pushes.push(push);
+      return devices.map(d => ({ token: d.token, ok: true, environment: "sandbox" as const }));
+    } }, at(0.01));
+    expect(pushes).toMatchObject([{ body: "Maya is waiting to join Weekend crew.", href }]);
+    await buy(guest, T0, at(7));
+    expect((await groupPlan(db, groupId, T0)).memberCount).toBe(4);
+    const trial = jws(transaction(host, { offerType: 1, expiresDate: at(7).getTime() }));
+    await syncFromApp(db, host, { transactions: [trial] }, T0, opts);
+    await syncFromApp(db, host, { transactions: [trial] }, T0, opts);
+    expect(await alerts()).toEqual([]);
+    expect(await myJoinRequests(db, guest)).toEqual([]);
+    expect((await groupForMember(db, guest, groupId, T0)).me.displayName).toBe("Maya");
+    expect((await groupPlan(db, groupId, T0)).memberCount).toBe(5);
+    expect((await callsForMember(db, guest, groupId, T0)).find(c => c.id === callId))
+      .toMatchObject({ isAboutMe: true, text: "", canPick: false });
+  });
+
+  it("keeps unlisted names pending until approved, even if Apple activates Pro", async () => {
+    const { host, guest, other, shared, groupId } = await listedFour();
+    await requestToJoin(db, guest, shared, "Alex", ip(), T0);
+    await requestToJoin(db, other, shared, "Robin", ip(), T0);
+    const [alex, robin] = await adminJoinRequests(db, host, groupId);
+    await reviewJoinRequest(db, host, groupId, alex.id, "approve", T0);
+    expect((await myJoinRequests(db, guest))[0].readyAt).toEqual(T0);
+    expect((await groupPlan(db, groupId, T0)).memberCount).toBe(4);
+    await handleNotification(db, notification("SUBSCRIBED", transaction(host)), T0, opts);
+    expect((await groupForMember(db, guest, groupId, T0)).me.displayName).toBe("Alex");
+    await expect(groupForMember(db, other, groupId, T0)).rejects.toThrow();
+    expect(await adminJoinRequests(db, host, groupId)).toMatchObject([{ id: robin.id, readyAt: null }]);
+    await reviewJoinRequest(db, host, groupId, robin.id, "approve", T0);
+    expect((await groupPlan(db, groupId, T0)).memberCount).toBe(6);
+  });
+
+  it("releases the reservation and alert on cancellation, host removal or invite replacement", async () => {
+    const { host, guest, other, shared, personal, groupId, place } = await listedFour();
+    await claimInvite(db, guest, personal, place, ip(), T0);
+    await cancelJoinRequest(db, guest, (await myJoinRequests(db, guest))[0].id);
+    await claimInvite(db, other, shared, place, ip(), T0);
+    await reviewJoinRequest(db, host, groupId, (await myJoinRequests(db, other))[0].id, "decline", T0);
+    await claimInvite(db, guest, shared, place, ip(), T0);
+    await resetInvite(db, host, groupId);
+    await buy(host, T0, at(7));
+    expect((await groupPlan(db, groupId, T0)).memberCount).toBe(4);
+    expect((await inbox(db, host)).filter(n => n.type === "friend_waiting")).toEqual([]);
+  });
+
+  it("fills a free vacancy in order and never admits more than four without Pro", async () => {
+    const { u, groupId, invite } = await four();
+    await joinGroup(db, u.Eve, invite, "Eve", ip(), T0);
+    await joinGroup(db, u.Fay, invite, "Fay", ip(), at(0.001));
+    await leaveGroup(db, u.Bo, groupId, at(0.1));
+    await fillWaitingGroups(db, at(0.1));
+    expect((await groupForMember(db, u.Eve, groupId, at(0.1))).members).toHaveLength(4);
+    await expect(groupForMember(db, u.Fay, groupId, at(0.1))).rejects.toThrow();
+  });
+
   it("keeps a 5th person out of a free group, by group link and by call invite", async () => {
     const { u, groupId, invite } = await four();
     expect((await invitePreview(db, invite, ip(), null, T0))?.needsPro).toBe(true);
-    await expect(joinGroup(db, u.Eve, invite, "Eve", ip(), T0)).rejects.toThrow(/Free groups have up to 4 people/);
+    await expect(joinGroup(db, u.Eve, invite, "Eve", ip(), T0)).resolves.toEqual({ waiting: groupId });
 
     const callId = await newCall(u.Bo, groupId, T0);
     const token = await createCallInvite(db, u.Bo, callId, T0);
     expect((await callInvitePreview(db, token, null, null, T0))?.needsPro).toBe(true);
-    await expect(joinWithCallInvite(db, u.Eve, token, "Eve", "yes", ip(), T0)).rejects.toThrow(/Free groups/);
+    await expect(joinWithCallInvite(db, u.Eve, token, "Eve", "yes", ip(), T0)).resolves.toEqual({ waiting: groupId });
 
     const view = await groupForMember(db, u.Bo, groupId, T0);
     expect(view.plan).toMatchObject({ memberCount: 4, limit: 4, payerName: "Ada", payerIsMe: false, frozen: false, canAddMember: false });
@@ -234,12 +340,12 @@ describe("group size and paused groups", () => {
     expect((await groupPlan(db, groupId, later)).frozen).toBe(true);
     await expect(newCall(u.Bo, groupId, later)).rejects.toThrow(/paused until Ada renews/);
     await expect(newCall(u.Ada, groupId, later)).rejects.toThrow(/Your Who.ll Pro has ended/);
-    await expect(joinGroup(db, u.Fay, invite, "Fay", ip(), later)).rejects.toThrow(/paused/);
+    await expect(joinGroup(db, u.Fay, invite, "Fay", ip(), later)).resolves.toEqual({ waiting: groupId });
     await pick(db, u.Cem, open, "yes", later); // open calls still take picks
     expect((await groupForMember(db, u.Eve, groupId, later)).members).toHaveLength(5); // nobody removed
 
     await buy(u.Ada, at(32), at(62));
-    expect((await groupPlan(db, groupId, at(32))).frozen).toBe(false);
+    expect(await groupPlan(db, groupId, at(32))).toMatchObject({ frozen: false, memberCount: 6 });
     await newCall(u.Bo, groupId, at(32));
   });
 
@@ -256,7 +362,7 @@ describe("group size and paused groups", () => {
     const { u, groupId, invite } = await four();
     await db.update(groups).set({ freeMembers: 5 }).where(eq(groups.id, groupId));
     await joinGroup(db, u.Eve, invite, "Eve", ip(), T0);
-    await expect(joinGroup(db, u.Fay, invite, "Fay", ip(), T0)).rejects.toThrow(/Free groups have up to 5 people/);
+    await expect(joinGroup(db, u.Fay, invite, "Fay", ip(), T0)).resolves.toEqual({ waiting: groupId });
     await newCall(u.Eve, groupId, T0);
   });
 
@@ -273,7 +379,7 @@ describe("group size and paused groups", () => {
     // Switched on later: not paused (it grew while free), but nobody else joins without Pro.
     expect(await groupPlan(db, groupId, T0)).toMatchObject({ freeMembers: 5, frozen: false, canAddMember: false });
     await newCall(u.Eve, groupId, T0);
-    await expect(joinGroup(db, u.Fay, invite, "Fay", ip(), T0)).rejects.toThrow(/Free groups have up to 5 people/);
+    await expect(joinGroup(db, u.Fay, invite, "Fay", ip(), T0)).resolves.toEqual({ waiting: groupId });
   });
 
   it("looks to the admin's Pro once the creator has left", async () => {

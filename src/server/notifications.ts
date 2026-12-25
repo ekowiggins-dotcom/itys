@@ -5,13 +5,14 @@
 import { and, count, desc, eq, inArray, isNull, lte } from "drizzle-orm";
 import { callVisibility, isPreviousSubject } from "./visibility";
 import type { User } from "./auth";
-import { calls, groups, invitePlaces, members, notifications, scores, type NotificationType } from "./db/schema";
+import { calls, groups, invitePlaces, joinRequests, members, notifications, scores, type NotificationType } from "./db/schema";
 import type { Db } from "./db/types";
 
 export type RenderedNotification = {
   id: string;
   type: NotificationType;
   text: string;
+  pushText?: string;
   href: string;
   groupName: string;
   createdAt: Date;
@@ -53,6 +54,8 @@ export function renderText(n: RenderInput): string {
     }
     case "called_off":
       return `${q(n.callText)} was called off. Nobody scores.`;
+    case "friend_waiting":
+      return `${n.actor} is waiting to join ${n.groupName}.`;
     case "member_joined":
       return `${n.actor} joined ${n.groupName}.`;
     case "review_needed":
@@ -98,7 +101,7 @@ export async function renderNotifications(db: Db, userId: string, rows: (typeof 
   if (rows.length === 0) return [];
   const groupIds = [...new Set(rows.map((r) => r.groupId))];
   const mine = await db
-    .select({ groupId: members.groupId })
+    .select({ groupId: members.groupId, role: members.role })
     .from(members)
     .where(and(eq(members.userId, userId), isNull(members.leftAt), inArray(members.groupId, groupIds)));
   const activeIn = new Set(mine.map((m) => m.groupId));
@@ -140,7 +143,17 @@ export async function renderNotifications(db: Db, userId: string, rows: (typeof 
 
   const now = new Date();
   // Recheck queued inbox, push and email entries against the current privacy rules.
+  // Pending friends are not members. Show the chosen name only to the current host while the request is live.
+  const waiting = visible.flatMap((r) => r.type === "friend_waiting" && r.requestId ? [r.requestId] : []);
+  const pending = waiting.length ? await db.select().from(joinRequests)
+    .where(and(inArray(joinRequests.id, waiting), isNull(joinRequests.declinedAt))) : [];
+  const byRequest = new Map(pending.map((r) => [r.id, r]));
   const permitted = visible.filter((r) => {
+    if (r.type === "friend_waiting") {
+      const request = r.requestId && byRequest.get(r.requestId);
+      return !!request && request.groupId === r.groupId && request.userId === r.actorId &&
+        mine.some(m => m.groupId === r.groupId && m.role === "admin");
+    }
     const c = r.callId ? callOf.get(r.callId) : undefined;
     return !c || !isPreviousSubject(c, userId);
   });
@@ -151,24 +164,29 @@ export async function renderNotifications(db: Db, userId: string, rows: (typeof 
     const access = c && callVisibility(c, { userId, isMember: true }, now);
     const shownCall = c && c.status !== "cancelled" && access?.canSeeCall ? c : undefined;
     const type = access?.canSeePlaceholder ? "about_you" : r.type;
+    const request = r.requestId ? byRequest.get(r.requestId) : undefined;
     const answer =
       shownCall && r.type === "result_proposed"
         ? label(r.groupId, shownCall, shownCall.proposedResult)
         : shownCall && r.type === "settled"
           ? label(r.groupId, shownCall, shownCall.result)
           : null;
-    return {
-      id: r.id,
-      type,
-      text: renderText({
+    const text = request && !request.readyAt
+      ? `${request.name} wants to join ${groupName.get(r.groupId)}. Review their name.`
+      : renderText({
         type,
-        actor: nameOf(r.groupId, r.actorId),
+        actor: request?.name ?? nameOf(r.groupId, r.actorId),
         groupName: groupName.get(r.groupId) ?? "your group",
         callText: shownCall?.text ?? null,
         answer,
         myPoints: type === "settled" && shownCall ? (pointsOf.get(shownCall.id) ?? null) : null,
-      }),
-      href: r.type === "review_needed" ? "/review" : `/groups/${r.groupId}${c && (shownCall || access?.canSeePlaceholder) ? `#call-${c.id}` : ""}`,
+      });
+    return {
+      id: r.id,
+      type,
+      text,
+      ...(request?.readyAt ? { pushText: text, text: `${text} Make room with Who’ll Pro.` } : {}),
+      href: request ? `/groups/${r.groupId}/group` : r.type === "review_needed" ? "/review" : `/groups/${r.groupId}${c && (shownCall || access?.canSeePlaceholder) ? `#call-${c.id}` : ""}`,
       groupName: groupName.get(r.groupId) ?? "",
       createdAt: r.createdAt,
       read: !!r.readAt,

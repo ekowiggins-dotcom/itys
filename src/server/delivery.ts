@@ -94,7 +94,8 @@ export async function deliverOutbox(db: Db, senders: SendEmail | Senders, now = 
         }
         const results = await push!(phones, {
           title: rendered.groupName,
-          body: rendered.text,
+          // Push is a group update. Keep the upgrade offer inside the app.
+          body: rendered.pushText ?? rendered.text,
           href: rendered.href,
           badge: await unreadCount(db, { id: row.notification.userId, email: "", name: null }),
         });

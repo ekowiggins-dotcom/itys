@@ -9,6 +9,7 @@ import { myGroups, pendingApprovals } from "@/server/groups";
 import { GROUP_COLOR_KEYS, GROUP_COLORS, groupColorKey, initials } from "@/lib/faces";
 import { newYearSeason } from "@/lib/season";
 import { requireUser } from "@/server/session";
+import { JoinWithInvite } from "../components/PasteInvite";
 import { FirstCall } from "./FirstCall";
 
 export default async function Groups({ searchParams }: PageProps<"/groups">) {
@@ -26,6 +27,7 @@ export default async function Groups({ searchParams }: PageProps<"/groups">) {
   return (
     <>
       <h1>Your groups</h1>
+      <JoinWithInvite />
       {resets.map((r) => (
         <section className="card stack join-wait" key={r.groupId}>
           <h2>{r.group}</h2>
@@ -36,13 +38,17 @@ export default async function Groups({ searchParams }: PageProps<"/groups">) {
       {requests.map((r) => (
         <section className="card stack join-wait" key={r.id}>
           <span className="request-person"><span aria-hidden="true">{r.icon}</span> {r.name} · {r.group}</span>
-          <h2>{r.declined ? "Request declined" : `Waiting for ${r.admin ?? "the group admin"} to approve you`}</h2>
+          <h2>{r.declined ? "Request declined" : r.readyAt
+            ? `This group is full. Ask ${r.admin ?? "the host"} to get Who’ll Pro.`
+            : `Waiting for ${r.admin ?? "the group admin"} to approve you`}</h2>
           <p className="small muted">{r.declined
             ? "Your request wasn’t approved. Check with the host, then open the group link to try again."
-            : "You can leave this screen. Your group will appear here once you’re in."}</p>
+            : r.readyAt
+              ? `We’ve let ${r.admin ?? "the host"} know. You’ll join automatically when there’s room.`
+              : "You can leave this screen. Your group will appear here once you’re in."}</p>
           <ActionForm action={cancelRequestAction} className="row">
             <input type="hidden" name="requestId" value={r.id} />
-            <button type="submit" className="link">{r.declined ? "Dismiss" : "Cancel request"}</button>
+            <button type="submit" className="link">{r.declined ? "Dismiss" : r.readyAt ? "Leave waiting list" : "Cancel request"}</button>
           </ActionForm>
         </section>
       ))}
