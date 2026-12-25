@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { newYearList, newYearSeason } from "../../src/lib/season";
+import { friendlyTime } from "../../src/lib/when";
 import { APP_USER_AGENT } from "./app-agent";
 import { audit, openGroup, signIn } from "./helpers";
 
@@ -90,7 +91,13 @@ for (const colorScheme of ["light", "dark"] as const) {
     await page.getByRole("link", { name: "Go to questions" }).click();
     await expect(page.locator(".call")).toHaveCount(8);
     // Times are the phone's: picks for the night close at 21:00 there, and the group shows it that way.
-    await expect(page.getByText("Pick by 31 Dec, 21:00").first()).toBeVisible();
+    // Inside the final week the date appears as a weekday, Tomorrow or Today.
+    const deadline = await page.evaluate(y => ({
+      at: new Date(y - 1, 11, 31, 21).toISOString(),
+      zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    }), year);
+    const label = friendlyTime(new Date(deadline.at), new Date(), deadline.zone);
+    await expect(page.getByText(`Pick by ${label}`).first()).toBeVisible();
     for (const text of ["Who’ll get the first text after midnight?", "Will we see fireworks at midnight?", "Who’ll move out first?"]) await expect(page.getByText(text)).toBeVisible();
     await expect(page.getByText("Who’ll get laid first?")).toHaveCount(0);
     await audit(page, info, `new-year-list-posted-${colorScheme}`, 390);
