@@ -14,7 +14,7 @@ import { deliverOutbox } from "@/server/delivery";
 import { inbox } from "@/server/notifications";
 import { cancelJoinRequest, myJoinRequests } from "@/server/invite-places";
 import { fillWaitingGroups } from "@/server/waiting";
-import { adminInvites, adminJoinRequests, claimInvite, requestToJoin, resetInvite, reviewJoinRequest } from "@/server/groups";
+import { adminInvites, adminJoinRequests, claimInvite, pendingApprovals, requestToJoin, resetInvite, reviewJoinRequest } from "@/server/groups";
 import { createGroup, groupForMember, invitePreview, joinGroup, leaveGroup } from "@/server/groups";
 import { verifyAppStoreJws, type TransactionPayload } from "@/server/storekit";
 import { groupPlan, handleNotification, hasPro, proStatus, syncFromApp } from "@/server/subscriptions";
@@ -245,6 +245,7 @@ describe("group size and paused groups", () => {
     await expect(callsForMember(db, guest, groupId, T0)).rejects.toThrow();
     await expect(adminJoinRequests(db, other, groupId)).rejects.toThrow();
     expect(await adminJoinRequests(db, host, groupId)).toMatchObject([{ name: "Maya", readyAt: T0 }]);
+    expect(await pendingApprovals(db, host)).toEqual([]);
     const alerts = async () => (await inbox(db, host)).filter(n => n.type === "friend_waiting");
     const href = `/groups/${groupId}/group`;
     expect(await alerts()).toMatchObject([{ text: "Maya is waiting to join Weekend crew. Make room with Who’ll Pro.", href }]);
@@ -274,6 +275,7 @@ describe("group size and paused groups", () => {
     const [alex, robin] = await adminJoinRequests(db, host, groupId);
     await reviewJoinRequest(db, host, groupId, alex.id, "approve", T0);
     expect((await myJoinRequests(db, guest))[0].readyAt).toEqual(T0);
+    expect(await pendingApprovals(db, host)).toMatchObject([{ groupId, total: 1 }]);
     expect((await groupPlan(db, groupId, T0)).memberCount).toBe(4);
     await handleNotification(db, notification("SUBSCRIBED", transaction(host)), T0, opts);
     expect((await groupForMember(db, guest, groupId, T0)).me.displayName).toBe("Alex");

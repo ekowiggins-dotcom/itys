@@ -354,7 +354,9 @@ export async function pendingApprovals(db: Db, user: User) {
   return db.select({ groupId: members.groupId, name: groups.name, total: count() }).from(members)
     .innerJoin(groups, eq(groups.id, members.groupId))
     .innerJoin(joinRequests, eq(joinRequests.groupId, members.groupId))
-    .where(and(eq(members.userId, user.id), eq(members.role, "admin"), isNull(members.leftAt), isNull(joinRequests.declinedAt)))
+    // Listed friends waiting for space already have an inbox alert and need no approval.
+    .where(and(eq(members.userId, user.id), eq(members.role, "admin"), isNull(members.leftAt),
+      isNull(joinRequests.declinedAt), isNull(joinRequests.readyAt)))
     .groupBy(members.groupId, groups.name);
 }
 
