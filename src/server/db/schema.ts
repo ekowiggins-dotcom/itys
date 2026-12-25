@@ -83,7 +83,7 @@ export const invitePlaces = pgTable(
   ],
 );
 
-/** Only unlisted names need approval. They are never exposed as selectable invite places. */
+/** Unlisted names need approval. Once ready, a request only needs a free seat. */
 export const joinRequests = pgTable(
   "join_requests",
   {
@@ -94,10 +94,14 @@ export const joinRequests = pgTable(
     icon: text("icon").notNull(),
     createdAt: createdAt(),
     declinedAt: ts("declined_at"),
+    readyAt: ts("ready_at"),
+    placeId: uuid("place_id").references(() => invitePlaces.id, { onDelete: "cascade" }),
   },
   (t) => [
     uniqueIndex("one_request_per_group").on(t.groupId, t.userId),
     index("requests_by_user").on(t.userId),
+    uniqueIndex("one_waiter_per_place").on(t.placeId).where(sql`${t.declinedAt} IS NULL`),
+    index("ready_by_group").on(t.groupId, t.readyAt).where(sql`${t.readyAt} IS NOT NULL AND ${t.declinedAt} IS NULL`),
     index("requests_per_name").on(t.groupId, sql`lower(${t.name})`),
   ],
 );
@@ -298,6 +302,7 @@ export const notificationType = pgEnum("notification_type", [
   "settled",
   "called_off",
   "member_joined",
+  "friend_waiting",
   "review_needed",
   "call_removed",
 ]);
@@ -320,6 +325,7 @@ export const notifications = pgTable(
     callId: uuid("call_id").references(() => calls.id, { onDelete: "cascade" }),
     actorId: uuid("actor_id").references(() => users.id, { onDelete: "set null" }),
     type: notificationType("type").notNull(),
+    requestId: uuid("request_id").references(() => joinRequests.id, { onDelete: "cascade" }),
     /** One notification per event: e.g. "settled:<callId>". */
     dedupeKey: text("dedupe_key").notNull(),
     readAt: ts("read_at"),

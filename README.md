@@ -116,7 +116,7 @@ Running more than one is safe: each due call is claimed with `FOR UPDATE SKIP LO
 
 ## Who’ll Pro (v1.1)
 
-- Groups of up to 4 people are free. A 5th person can join only if the group’s creator has **Who’ll Pro**, an auto-renewing App Store subscription (monthly or yearly, with a free week). One subscription covers every group that person created; everyone else stays free.
+- Groups of up to 4 people are free. A 5th person can join only if the group’s creator has **Who’ll Pro**, an auto-renewing App Store subscription (monthly or yearly, with a free week for eligible subscribers during the offer period). One subscription covers every group that person created; everyone else stays free.
 - If the creator’s Pro ends, a group with 5+ people is **paused**: no new calls and no new members until they renew. Open calls carry on (picks, settling, disputes), nobody is removed, nothing is deleted. Members see “Paused until <creator> renews”.
 - **Switch:** limits only apply with `PRO_LIMITS=on`. Until then groups can grow to 20 without Pro, and Pro is shown only inside app builds that can buy it (1.1+), so the 1.0 app and its review never see it. Groups that grow past 4 while the switch is off keep that size for free.
 - Groups made before v1.1 keep the size they had then for free (`groups.free_members`). If the creator leaves or deletes their account, the group’s admin is the one whose Pro counts.
@@ -133,9 +133,11 @@ Running more than one is safe: each due call is claimed with `FOR UPDATE SKIP LO
 
 First-time hosts start with Group, enter the group name and add friends. In Questions they can switch between the New Year list and a single call. Edit group preserves the list. Friends tagged in a draft stay on the roster until the host edits the question. On submission the app creates the group and its calls together and opens Invite with the link, WhatsApp and Copy link.
 
-The host shares one invitation link. A signed-in guest taps a listed name to join immediately. A personal link offers just one name. Share the link only with trusted friends. Anybody who has it can claim an available name. Neither a matching profile name nor WhatsApp verifies identity.
+The host shares one invitation link. After signing in, **Your groups → Join with invite** accepts a copied invitation. A signed-in guest taps a listed name to join immediately if there is room. A personal link offers just one name. Share the link only with trusted friends. Anybody who has it can claim an available name. Neither a matching profile name nor WhatsApp verifies identity.
 
-Only people entering a new name on the shared link need approval. Their name stays out of the selectable list. They see the active admin’s name while waiting and can cancel. The admin sees both the profile name and requested name in Group. A matching icon helps distinguish duplicate requests. Approving a name declines competing requests for the same name. Replacing the links invalidates pending requests.
+Friends can be listed for free before anyone joins. At the free limit, selecting a listed name holds it and alerts the host in Group and in the inbox. Registered phones receive the name and group. The upgrade link stays in the app. Verified StoreKit updates and restores check available places immediately. The jobs loop retries and fills free vacancies in request order. Cancelling, declining or replacing the link clears the reservation and alert.
+
+Only people entering a new name on the shared link need approval. Even after a Pro upgrade, those requests wait for approval. Their name stays out of the selectable list. They see the active admin’s name while waiting and can cancel. The admin sees both the profile name and requested name in Group. A matching icon helps distinguish duplicate requests. Approving a name declines competing requests for the same name. Replacing the links invalidates pending requests.
 
 Claiming a listed name attaches all its tagged calls, including settled ones, to the account before admission in the same transaction. A pending request confers no membership. Both admission paths lock the group, enforce capacity and retain the original identity on rejoin.
 

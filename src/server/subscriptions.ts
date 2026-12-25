@@ -266,7 +266,12 @@ export async function syncFromApp(
       await applyTransaction(tx, t, renewal, theirs ? null : { userId: user.id, force: !!input.restore }, now);
     }
   });
-  return proStatus(db, user.id, now);
+  const status = await proStatus(db, user.id, now);
+  if (status.active) {
+    const { fillWaitingGroups } = await import("./waiting");
+    await fillWaitingGroups(db, now, user.id);
+  }
+  return status;
 }
 
 /**
@@ -283,6 +288,10 @@ export async function handleNotification(db: Db, signedPayload: string, now = ne
   const t = verifyAppStoreJws<TransactionPayload>(signedTx, { now, ...opts });
   const renewal = n.data?.signedRenewalInfo ? verifyAppStoreJws<RenewalPayload>(n.data.signedRenewalInfo, { now, ...opts }) : null;
   if (!proProductIds().includes(t.productId)) return { type: n.notificationType, applied: false };
-  await db.transaction((tx) => applyTransaction(tx, t, renewal, null, now));
+  const owner = await db.transaction((tx) => applyTransaction(tx, t, renewal, null, now));
+  if (owner) {
+    const { fillWaitingGroups } = await import("./waiting");
+    await fillWaitingGroups(db, now, owner);
+  }
   return { type: n.notificationType, applied: true };
 }

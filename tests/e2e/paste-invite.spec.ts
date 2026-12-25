@@ -1,17 +1,19 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Browser } from "@playwright/test";
 import { APP_USER_AGENT } from "./app-agent";
 import { signIn } from "./helpers";
 
-test("a copied WhatsApp invite survives installation, a login reload and a first Apple sign-in without a profile", async ({ browser }) => {
-  test.setTimeout(110_000);
+async function makeGroup(browser: Browser, names: string[]) {
   const options = { userAgent: APP_USER_AGENT, viewport: { width: 390, height: 844 } };
   const host = await browser.newPage(options);
   await signIn(host, "host-" + Date.now() + "@example.com");
   await host.getByLabel("Name", { exact: true }).fill("Ada");
   await host.getByRole("button", { name: "Continue" }).click();
   await host.getByLabel("Group name").fill("Friday friends");
-  await host.getByLabel("Friend’s name").fill("Maya");
-  await host.getByRole("button", { name: "Add", exact: true }).click();
+  for (const name of names) {
+    await host.getByLabel("Friend’s name").fill(name);
+    await host.getByRole("button", { name: "Add", exact: true }).click();
+  }
+  if (names.length > 3) await expect(host.getByText(/first three friends/)).toBeVisible();
   await host.getByRole("button", { name: "Choose questions" }).click();
   const single = host.getByRole("button", { name: "Make one call of my own instead" });
   await expect(single.or(host.getByRole("heading", { name: "Make your first call" }))).toBeVisible();
@@ -19,6 +21,12 @@ test("a copied WhatsApp invite survives installation, a login reload and a first
   await host.getByRole("button", { name: "Will someone cancel on Saturday?" }).click();
   await host.getByRole("button", { name: "Continue to invites" }).click();
   const invite = (await host.locator(".group-link .invite").innerText()).trim();
+  return { host, options, invite };
+}
+
+test("a copied WhatsApp invite survives installation, a login reload and a first Apple sign-in without a profile", async ({ browser }) => {
+  test.setTimeout(110_000);
+  const { host, options, invite } = await makeGroup(browser, ["Maya"]);
   expect(decodeURIComponent((await host.getByRole("link", { name: "WhatsApp" }).getAttribute("href"))!)).toContain(invite);
   const path = new URL(invite).pathname;
   const web = await browser.newPage();
@@ -83,6 +91,47 @@ test("a copied WhatsApp invite survives installation, a login reload and a first
   await expect(app.locator(".my-name")).toContainText("Playing as Maya");
   await app.reload();
   await expect(app.locator(".my-name")).toContainText("Playing as Maya");
+  await app.goto("/groups");
+  await app.getByRole("button", { name: "Join with invite" }).click();
+  await app.getByLabel("Paste invite link").fill(copied);
+  await expect(app.locator(".my-name")).toContainText("Playing as Maya");
   await app.close();
+  await host.close();
+});
+
+test("the fifth person can sign in, choose a name and wait without joining until Pro", async ({ browser }) => {
+  test.setTimeout(145_000);
+  const { host, options, invite } = await makeGroup(browser, ["Maya", "Sam", "Alex", "Leo"]);
+  const path = new URL(invite).pathname;
+  for (const name of ["Maya", "Sam", "Alex", "Leo"]) {
+    const friend = await browser.newPage(options);
+    if (name === "Leo") {
+      await friend.goto(path);
+      await expect(friend.getByRole("button", { name: "Sign in to join" })).toBeVisible();
+    }
+    await signIn(friend, name.toLowerCase() + Date.now() + "@example.com", name === "Leo" ? path : path + "?via=paste");
+    if (name === "Leo") {
+      await friend.getByLabel("Name", { exact: true }).fill(name);
+      await friend.getByRole("button", { name: "Continue" }).click();
+    }
+    const choose = friend.getByRole("button", { name, exact: true });
+    await expect(choose).toBeVisible();
+    await choose.click();
+    if (name !== "Leo") {
+      await expect(friend.locator(".my-name")).toContainText("Playing as " + name);
+    } else {
+      await expect(friend.getByRole("heading", { name: /This group is full. Ask Ada/ })).toBeVisible();
+      await friend.goto(path);
+      await expect(friend.getByText(/You’ll join automatically/)).toBeVisible();
+      await host.reload();
+      await expect(host.getByRole("heading", { name: "Leo is waiting to join Friday friends." })).toBeVisible();
+      await expect(host.getByRole("link", { name: "Get Who’ll Pro" })).toHaveAttribute("href", "/settings/subscription");
+      await friend.getByRole("button", { name: "Leave waiting list" }).click();
+      await expect(friend.getByText(/This group is full/)).toHaveCount(0);
+      await host.reload();
+      await expect(host.getByText(/Leo is waiting/)).toHaveCount(0);
+    }
+    await friend.close();
+  }
   await host.close();
 });

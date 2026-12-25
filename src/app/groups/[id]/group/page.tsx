@@ -1,4 +1,5 @@
-import { leaveGroupAction, resetInviteAction } from "../../../actions";
+import { RequestRefresh } from "../../RequestRefresh";
+import { leaveGroupAction, resetInviteAction, reviewRequestAction } from "../../../actions";
 import { ActionForm, Submit } from "../../../ui";
 import { loadGroup } from "../data";
 import { adminInvites, adminJoinRequests, adminSelections } from "@/server/groups";
@@ -21,15 +22,39 @@ export default async function GroupTab({ params, searchParams }: PageProps<"/gro
   const removed = await removedMembers(db, user, id);
   const inviteLink = group.inviteToken ? `${await appOrigin()}/join/${group.inviteToken}` : null;
   const isAdmin = group.me.role === "admin";
+  const requests = isAdmin ? await adminJoinRequests(db, user, id) : [];
+  const waiting = requests.filter(r => r.readyAt);
+  const canUpgrade = !group.plan.payerHasPro && group.plan.payerIsMe && !group.plan.canAddMember;
   const inviting = isAdmin && (await searchParams).invite === "1";
   const selections = isAdmin && group.namedInvites ? await adminSelections(db, user, id) : {};
 
   return (
     <>
-      <PlanNotice plan={group.plan} place="group" />
+      {(!waiting.length || !group.plan.payerIsMe) && <PlanNotice plan={group.plan} place="group" />}
+      {waiting.length > 0 && (
+        <section className="card stack join-wait">
+          <h2>{waiting.length === 1 ? `${waiting[0].name} is waiting to join ${group.name}.` : `${waiting.length} friends are waiting to join ${group.name}.`}</h2>
+          {canUpgrade ? (
+            <>
+              <p>Make room with Who’ll Pro. {waiting.length === 1 ? waiting[0].name : "Your friends"} will join automatically when Pro starts.</p>
+              <Link className="btn" href="/settings/subscription">{group.plan.frozen ? "Renew" : "Get"} Who’ll Pro</Link>
+            </>
+          ) : <p>Friends join automatically as places open up.</p>}
+          {waiting.map(r => (
+            <ActionForm key={r.id} action={reviewRequestAction} className="row">
+              <input type="hidden" name="groupId" value={id} />
+              <input type="hidden" name="requestId" value={r.id} />
+              <strong>{r.name}</strong>
+              <button className="link" type="submit" name="decision" value="decline"
+                aria-label={`Remove ${r.name} from waiting list`}>Remove</button>
+            </ActionForm>
+          ))}
+        </section>
+      )}
+      {isAdmin && !group.namedInvites && (!group.plan.canAddMember || waiting.length > 0) && <RequestRefresh />}
       {inviting && <SetupSteps step={3} />}
       {inviteLink && group.namedInvites && (
-        <NamedInvites groupId={id} groupName={group.name} url={inviteLink} places={await adminInvites(db, user, id)} requests={await adminJoinRequests(db, user, id)} />
+        <NamedInvites groupId={id} groupName={group.name} url={inviteLink} places={await adminInvites(db, user, id)} requests={requests.filter(r => !r.readyAt)} />
       )}
       {inviteLink && !group.namedInvites && (
         <section className="card invite-card">

@@ -117,21 +117,22 @@ export default async function CallInvite({ params, searchParams }: PageProps<"/c
         )}
       </div>
 
+      {ready && p.needsPro && (
+        <p className="card banner">
+          <strong>{p.groupName} is full.</strong> Join the waiting list to notify the host.
+          You’ll join automatically when there’s room. Make your pick then if the call is still open.
+        </p>
+      )}
       {!ready ? (
         <p className="muted small">Tap your pick. Nobody sees it until picks close.</p>
       ) : p.full ? (
         <p className="error">This group is full.</p>
-      ) : p.needsPro ? (
-        <p className="card banner">
-          <strong>{p.groupName} is full for now.</strong> It has as many people as a free group can have. Whoever made it can
-          make room for more with Who’ll Pro. Ask {p.sharerName}, then open this link again.
-        </p>
       ) : !user && !inApp ? (
         <GetTheApp invite title={`Join ${p.groupName} in the app`} />
       ) : !user ? (
         <div className="stack">
           <p className="muted small">
-            {chosen ? `Your pick: ${chosen.label}. ` : ""}Sign in to join {p.groupName} and lock it in.
+            {p.needsPro ? "Sign in to join the waiting list." : `Your pick: ${chosen.label}. Sign in to join ${p.groupName} and lock it in.`}
           </p>
           <AppleButton next={here} />
         </div>
@@ -146,7 +147,7 @@ export default async function CallInvite({ params, searchParams }: PageProps<"/c
             {chosen && <input type="hidden" name="option" value={chosen.key} />}
             <label htmlFor="displayName">Your name in {p.groupName}</label>
             <input id="displayName" type="text" name="displayName" defaultValue={user.name} required maxLength={30} />
-            <Submit>{chosen ? `Join and lock in ${chosen.label}` : `Join ${p.groupName}`}</Submit>
+            <Submit>{p.needsPro ? "Join waiting list" : chosen ? `Join and lock in ${chosen.label}` : `Join ${p.groupName}`}</Submit>
           </ActionForm>
         </div>
       )}

@@ -21,6 +21,7 @@ export const PUSH_TYPES: NotificationType[] = [
   "settled",
   "called_off",
   "review_needed",
+  "friend_waiting",
 ];
 
 export type Emit = {
@@ -28,6 +29,7 @@ export type Emit = {
   groupId: string;
   callId?: string | null;
   actorId?: string | null;
+  requestId?: string;
   userIds: (string | null | undefined)[];
   now: Date;
 };
@@ -52,7 +54,7 @@ export async function emit(tx: Tx, e: Emit) {
     .where(and(eq(members.groupId, e.groupId), isNull(members.leftAt), inArray(members.userId, ids)));
   if (active.length === 0) return;
 
-  const dedupeKey = `${e.type}:${e.callId ?? e.actorId ?? ""}`;
+  const dedupeKey = `${e.type}:${e.requestId ?? e.callId ?? e.actorId ?? ""}`;
   const inserted = await tx
     .insert(notifications)
     .values(
@@ -61,6 +63,7 @@ export async function emit(tx: Tx, e: Emit) {
         groupId: e.groupId,
         callId: e.callId ?? null,
         actorId: e.actorId ?? null,
+        requestId: e.requestId ?? null,
         type: e.type,
         dedupeKey,
         createdAt: e.now,

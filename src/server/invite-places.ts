@@ -1,11 +1,12 @@
-import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { nameSchema, type User } from "./auth";
 import { randomToken } from "./crypto";
-import { calls, groups, invitePlaces, joinRequests, members, picks, votes } from "./db/schema";
+import { calls, groups, invitePlaces, joinRequests, members, notifications, picks, votes } from "./db/schema";
 import type { Db, Tx } from "./db/types";
 import { AppError } from "./errors";
-import { MAX_WITH_PRO } from "./subscriptions";
+import { emit } from "./notify";
+import { MAX_WITH_PRO, groupPlan } from "./subscriptions";
 
 export function checkNames(raw: string[], owner: string) {
   const names = z.array(nameSchema).max(MAX_WITH_PRO - 1).parse(raw);
@@ -26,11 +27,58 @@ export async function renewPlaces(tx: Tx, groupId: string) {
   await tx.delete(joinRequests).where(eq(joinRequests.groupId, groupId));
 }
 
+/** No membership, votes or private group data until admission. The caller holds the group lock. */
+export async function waitForSpace(tx: Tx, groupId: string, user: User, name: string,
+  placeId: string | null, now: Date) {
+  const plan = await groupPlan(tx, groupId, now);
+  if (plan.canAddMember) return false;
+  if (plan.memberCount >= MAX_WITH_PRO) throw new AppError("conflict", "This group is full.");
+  if (!plan.payerId) throw new AppError("invalid", "This group has no active host.");
+
+  const [mine] = await tx.select().from(joinRequests)
+    .where(and(eq(joinRequests.userId, user.id), eq(joinRequests.groupId, groupId))).for("update");
+  if (mine?.readyAt && !mine.declinedAt) {
+    if (mine.name === name && mine.placeId === placeId) return true;
+    throw new AppError("conflict", "Cancel your waiting spot in Groups before choosing a different name.");
+  }
+  const [existing] = await tx.select().from(members)
+    .where(and(eq(members.groupId, groupId), eq(members.userId, user.id)));
+  if (existing?.bannedAt) throw new AppError("forbidden", "The admin removed you from this group, so you can't rejoin.");
+  if (existing && !existing.leftAt) return false;
+  if (mine) await tx.delete(joinRequests).where(eq(joinRequests.id, mine.id));
+  const [held] = await tx.select({ id: joinRequests.id }).from(joinRequests)
+    .where(and(sameRequestName(groupId, name), isNotNull(joinRequests.readyAt)));
+  const [taken] = await tx.select({ id: members.userId }).from(members)
+    .where(and(eq(members.groupId, groupId), isNull(members.leftAt), sql`lower(${members.displayName}) = lower(${name})`));
+  if (held || taken) throw new AppError("conflict", "That name is already taken.");
+  const [request] = await tx.insert(joinRequests)
+    .values({ groupId, userId: user.id, name, placeId, createdAt: now, readyAt: now, icon: "⏳" }).returning();
+  await notifyWaiting(tx, request, now);
+  return true;
+}
+
+async function notifyWaiting(tx: Tx, request: typeof joinRequests.$inferSelect, now: Date) {
+  const [host] = await tx.select({ id: members.userId }).from(members)
+    .where(and(eq(members.groupId, request.groupId), eq(members.role, "admin"), isNull(members.leftAt)));
+  if (host) await emit(tx, { type: "friend_waiting", groupId: request.groupId, requestId: request.id,
+    userIds: [host.id], actorId: request.userId, now });
+}
+
+export async function declineRequests(tx: Tx, criteria: SQL, now: Date) {
+  const rows = await tx.update(joinRequests).set({ declinedAt: now }).where(criteria).returning({ id: joinRequests.id });
+  if (rows.length) await tx.delete(notifications).where(inArray(notifications.requestId, rows.map(r => r.id)));
+}
+
+// A waiting name remains a roster option for calls, but nobody else can select it.
+export const availablePlace = sql`not exists (
+  select 1 from ${joinRequests} where ${joinRequests.placeId} = ${invitePlaces.id} and ${joinRequests.declinedAt} is null
+)`;
+
 /** A signed-in visitor can see only the relevant available names. Never return personal tokens. */
 export async function placeChoices(db: Db, groupId: string, personalToken: string | null, user: User) {
   const places = await db.select({ id: invitePlaces.id, name: invitePlaces.name, owner: invitePlaces.userId,
     claimed: invitePlaces.claimedAt }).from(invitePlaces)
-    .where(and(eq(invitePlaces.groupId, groupId), personalToken ? eq(invitePlaces.token, personalToken) : undefined))
+    .where(and(eq(invitePlaces.groupId, groupId), availablePlace, personalToken ? eq(invitePlaces.token, personalToken) : undefined))
     .orderBy(invitePlaces.name);
   return {
     personal: !!personalToken,
@@ -43,7 +91,7 @@ export async function placeChoices(db: Db, groupId: string, personalToken: strin
 export async function myJoinRequests(db: Db, user: User) {
   return db.select({
     id: joinRequests.id, groupId: groups.id, group: groups.name, name: joinRequests.name, admin: members.displayName,
-    icon: joinRequests.icon, declined: joinRequests.declinedAt,
+    readyAt: joinRequests.readyAt, icon: joinRequests.icon, declined: joinRequests.declinedAt,
   }).from(joinRequests)
     .innerJoin(groups, eq(groups.id, joinRequests.groupId))
     .leftJoin(members, and(eq(members.groupId, groups.id), eq(members.role, "admin"), isNull(members.leftAt)))
@@ -92,7 +140,8 @@ export async function queueExtraName(tx: Tx, groupId: string, user: User, raw: s
     throw new AppError("conflict", "Cancel your current request in Groups before asking for another name.");
   }
   if (existing) await tx.delete(joinRequests).where(eq(joinRequests.id, existing.id));
-  const pending = await tx.select({ icon: joinRequests.icon }).from(joinRequests).where(sameRequestName(groupId, name));
+  const pending = await tx.select({ icon: joinRequests.icon, ready: joinRequests.readyAt }).from(joinRequests).where(sameRequestName(groupId, name));
+  if (pending.some(r => r.ready)) throw new AppError("conflict", "That name is already taken.");
   const used = new Set(pending.map((r) => r.icon));
   let next = 0;
   let icon = symbols[0];
@@ -100,7 +149,9 @@ export async function queueExtraName(tx: Tx, groupId: string, user: User, raw: s
     next++;
     icon = symbols[next] ?? `🌈${next - symbols.length + 1}`;
   }
-  await tx.insert(joinRequests).values({ groupId, name, userId: user.id, createdAt: now, icon });
+  const [request] = await tx.insert(joinRequests).values({ groupId, name, userId: user.id, createdAt: now, icon }).returning();
+  const plan = await groupPlan(tx, groupId, now);
+  if (!plan.canAddMember && plan.memberCount < MAX_WITH_PRO) await notifyWaiting(tx, request, now);
 }
 
 /** Attach even settled questions before admission. Personal links are restricted to their own place. */
@@ -108,7 +159,7 @@ export async function bindPlace(tx: Tx, groupId: string, user: User, placeId: st
   const [place] = await tx.update(invitePlaces)
     .set({ userId: user.id, claimedAt: now, token: null })
     .where(and(eq(invitePlaces.groupId, groupId), eq(invitePlaces.id, z.uuid().parse(placeId)), isNull(invitePlaces.claimedAt),
-      personal ? eq(invitePlaces.token, personal) : undefined))
+      availablePlace, personal ? eq(invitePlaces.token, personal) : undefined))
     .returning({ name: invitePlaces.name });
   if (!place) throw new AppError("conflict", "That name is already taken.");
   await moveMemberOption(tx, groupId, placeId, user.id);

@@ -221,13 +221,14 @@ export async function friendDraftAction(_: FormState, form: FormData): Promise<F
 export async function claimInviteAction(_: FormState, form: FormData): Promise<FormState> {
   const token = str(form, "token");
   const user = await requireSessionUser(`/join/${token}`);
-  let groupId: string;
+  let groupId: string | { waiting: string };
   try {
     groupId = await groups.claimInvite(await getDb(), user, token, str(form, "placeId"), await clientIp());
     revalidatePath("/groups");
   } catch (e) {
     return toState(e);
   }
+  if (typeof groupId !== "string") redirect(`/groups?waiting=${groupId.waiting}`);
   redirect(`/groups/${groupId}`);
 }
 
@@ -272,12 +273,14 @@ export async function reviewRequestAction(_: FormState, form: FormData): Promise
 export async function joinGroupAction(_: FormState, form: FormData): Promise<FormState> {
   const token = str(form, "token");
   const user = await requireUser(`/join/${token}`);
-  let id: string;
+  let id: string | { waiting: string };
   try {
     id = await groups.joinGroup(await getDb(), user, token, str(form, "displayName"), await clientIp());
+    revalidatePath("/groups");
   } catch (e) {
     return toState(e);
   }
+  if (typeof id !== "string") redirect(`/groups?waiting=${id.waiting}`);
   redirect(`/groups/${id}`);
 }
 
@@ -285,12 +288,14 @@ export async function joinGroupAction(_: FormState, form: FormData): Promise<For
 export async function joinWithCallAction(_: FormState, form: FormData): Promise<FormState> {
   const token = str(form, "token");
   const user = await requireUser(`/c/${token}`);
-  let id: string;
+  let id: string | { waiting: string };
   try {
     id = await callInvites.joinWithCallInvite(await getDb(), user, token, str(form, "displayName"), str(form, "option") || null, await clientIp());
+    revalidatePath("/groups");
   } catch (e) {
     return toState(e);
   }
+  if (typeof id !== "string") redirect(`/groups?waiting=${id.waiting}`);
   redirect(`/groups/${id}`);
 }
 

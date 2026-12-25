@@ -4,7 +4,7 @@ import { listPreviewAllowed } from "./visibility";
 import type { User } from "./auth";
 import { nameSchema } from "./auth";
 import { randomToken } from "./crypto";
-import { bindPlace, checkNames, placeChoices, checkNewGuest, moveMemberOption, queueExtraName, renewPlaces, reserveNames, sameRequestName, validateExtraName } from "./invite-places";
+import { availablePlace, declineRequests, waitForSpace, bindPlace, checkNames, placeChoices, checkNewGuest, moveMemberOption, queueExtraName, renewPlaces, reserveNames, sameRequestName, validateExtraName } from "./invite-places";
 import { calls, groups, invitePlaces, joinRequests, members, notifications, users } from "./db/schema";
 import type { Db, Tx } from "./db/types";
 import { AppError, notFound } from "./errors";
@@ -115,7 +115,7 @@ async function requireAdmin(db: Db | Tx, user: User, groupId: string) {
 export async function adminInvites(db: Db, user: User, groupId: string) {
   await requireAdmin(db, user, groupId);
   return db.select({ name: invitePlaces.name, token: invitePlaces.token })
-    .from(invitePlaces).where(and(eq(invitePlaces.groupId, groupId), isNull(invitePlaces.claimedAt)))
+    .from(invitePlaces).where(and(eq(invitePlaces.groupId, groupId), isNull(invitePlaces.claimedAt), availablePlace))
     .orderBy(invitePlaces.name);
 }
 
@@ -209,7 +209,7 @@ export async function addInviteName(db: Db, user: User, groupId: string, raw: st
     const current = await tx.select({ name: invitePlaces.name }).from(invitePlaces).where(eq(invitePlaces.groupId, groupId));
     checkNames([...current.map((p) => p.name), name], me.displayName);
     await reserveNames(tx, groupId, [name]);
-    await tx.update(joinRequests).set({ declinedAt: new Date() }).where(sameRequestName(groupId, name));
+    await declineRequests(tx, sameRequestName(groupId, name)!, new Date());
   });
 }
 
@@ -268,7 +268,11 @@ export async function invitePreview(db: Db, token: string, ip: string, user: Use
   }
   const color = GROUP_COLORS[groupColorKey(group.color, group.id)];
   // Past its free size without Pro (or paused): nobody new can join until whoever made the group subscribes.
-  const needsPro = n < MAX_MEMBERS && !(await groupPlan(db, group.id, now)).canAddMember;
+  const plan = await groupPlan(db, group.id, now);
+  const needsPro = n < MAX_MEMBERS && !plan.canAddMember;
+  const [waiting] = user ? await db.select({ id: joinRequests.id }).from(joinRequests)
+    .where(and(eq(joinRequests.groupId, group.id), eq(joinRequests.userId, user.id),
+      isNotNull(joinRequests.readyAt), isNull(joinRequests.declinedAt))) : [];
   const listCandidates = await db
     .select({ text: calls.text, lockAt: calls.lockAt, list: calls.list, subjectPlaceId: calls.subjectPlaceId, previousSubjectIds: calls.previousSubjectIds, authorId: calls.authorId, status: calls.status, moderation: calls.moderation, subjectId: calls.subjectId })
     .from(calls)
@@ -288,7 +292,7 @@ export async function invitePreview(db: Db, token: string, ip: string, user: Use
   const choices = group.namedInvites && user && !alreadyMember
     ? await placeChoices(db, group.id, token === group.inviteToken ? null : token, user)
     : null;
-  return { groupId: group.id, name: group.name, color, ...(choices ? { choices } : {}), memberCount: n, full: n >= MAX_MEMBERS, needsPro, alreadyMember, list };
+  return { groupId: group.id, name: group.name, color, ...(choices ? { choices } : {}), memberCount: n, full: n >= MAX_MEMBERS, needsPro, alreadyMember, list, ...(waiting ? { waiting: true } : {}) };
 }
 
 /** A first-time Apple sign-in may have no name. Only save a validated, successful selection. */
@@ -305,10 +309,18 @@ export async function claimInvite(db: Db, user: User, token: string, placeId: st
     const group = await groupByInvite(tx, token, true);
     if (!group?.namedInvites) throw new AppError("invalid", "Ask the host for a current invite.");
     await checkNewGuest(tx, group.id, user);
-    const claim = await bindPlace(tx, group.id, user, placeId, token === group.inviteToken ? null : token, now);
+    const personal = token === group.inviteToken ? null : token;
+    const [place] = await tx.select({ name: invitePlaces.name }).from(invitePlaces)
+      .where(and(eq(invitePlaces.groupId, group.id), eq(invitePlaces.id, uuidSchema.parse(placeId)),
+        isNull(invitePlaces.claimedAt), personal ? eq(invitePlaces.token, personal) : undefined));
+    if (!place) throw new AppError("conflict", "That name is already taken or the invite has changed.");
+    if (await waitForSpace(tx, group.id, user, place.name, placeId, now)) {
+      await defaultInviteName(tx, user, place.name);
+      return { waiting: group.id };
+    }
+    const claim = await bindPlace(tx, group.id, user, placeId, personal, now);
     await addMember(tx, group.id, user, claim.name, now);
     await defaultInviteName(tx, user, claim.name);
-    await tx.delete(joinRequests).where(and(eq(joinRequests.groupId, group.id), eq(joinRequests.userId, user.id)));
     await notifyTagged(tx, group.id, user, claim.tagged, now);
     return group.id;
   });
@@ -331,18 +343,20 @@ export async function requestToJoin(db: Db, user: User, token: string, name: str
 export async function adminJoinRequests(db: Db, user: User, groupId: string) {
   await requireAdmin(db, user, groupId);
   return db.select({
-    id: joinRequests.id, name: joinRequests.name, profile: users.name, icon: joinRequests.icon,
+    id: joinRequests.id, name: joinRequests.name, profile: users.name, icon: joinRequests.icon, readyAt: joinRequests.readyAt,
   }).from(joinRequests)
     .innerJoin(users, eq(users.id, joinRequests.userId))
     .where(and(eq(joinRequests.groupId, groupId), isNull(joinRequests.declinedAt)))
-    .orderBy(asc(joinRequests.name), asc(joinRequests.createdAt));
+    .orderBy(asc(joinRequests.readyAt), asc(joinRequests.name), asc(joinRequests.createdAt));
 }
 
 export async function pendingApprovals(db: Db, user: User) {
   return db.select({ groupId: members.groupId, name: groups.name, total: count() }).from(members)
     .innerJoin(groups, eq(groups.id, members.groupId))
     .innerJoin(joinRequests, eq(joinRequests.groupId, members.groupId))
-    .where(and(eq(members.userId, user.id), eq(members.role, "admin"), isNull(members.leftAt), isNull(joinRequests.declinedAt)))
+    // Listed friends waiting for space already have an inbox alert and need no approval.
+    .where(and(eq(members.userId, user.id), eq(members.role, "admin"), isNull(members.leftAt),
+      isNull(joinRequests.declinedAt), isNull(joinRequests.readyAt)))
     .groupBy(members.groupId, groups.name);
 }
 
@@ -358,19 +372,25 @@ export async function reviewJoinRequest(
         isNull(joinRequests.declinedAt))).for("update");
     if (!request) throw new AppError("conflict", "This request is no longer pending.");
     if (decision === "decline") {
-      await tx.update(joinRequests).set({ declinedAt: now }).where(eq(joinRequests.id, request.id));
+      await declineRequests(tx, eq(joinRequests.id, request.id), now);
       return;
     }
+    if (request.readyAt) throw new AppError("conflict", "This friend is already waiting for space.");
     if (decision !== "approve") throw new AppError("invalid", "Choose Approve or Decline.");
     const [user] = await tx.select({ id: users.id, email: users.email, name: users.name })
       .from(users).where(eq(users.id, request.userId));
     if (!user || admin.id === user.id) throw new AppError("forbidden", "You can’t approve this request.");
     await checkNewGuest(tx, groupId, user);
     const name = await validateExtraName(tx, groupId, request.name);
+    const plan = await groupPlan(tx, groupId, now);
+    if (plan.memberCount >= MAX_MEMBERS) throw new AppError("conflict", "This group is full.");
+    await declineRequests(tx, and(sameRequestName(groupId, name), ne(joinRequests.id, request.id))!, now);
+    if (!plan.canAddMember) {
+      await tx.update(joinRequests).set({ readyAt: now }).where(eq(joinRequests.id, request.id));
+      return;
+    }
     await tx.insert(invitePlaces).values({ groupId, name, userId: user.id, claimedAt: now });
     await addMember(tx, groupId, user, name, now);
-    await tx.delete(joinRequests).where(eq(joinRequests.id, request.id));
-    await tx.update(joinRequests).set({ declinedAt: now }).where(sameRequestName(groupId, name));
   });
 }
 
@@ -387,12 +407,15 @@ export async function joinGroup(
     const group = await groupByInvite(tx, token, true);
     if (!group) throw new AppError("invalid", "This invite link is no longer valid. Ask for a new one.");
     if (group.namedInvites) {
-      const [own] = await tx.select({ name: invitePlaces.name }).from(invitePlaces)
+      const [own] = await tx.select({ name: invitePlaces.name, id: invitePlaces.id }).from(invitePlaces)
         .where(and(eq(invitePlaces.groupId, group.id), eq(invitePlaces.userId, user.id)));
       if (!own || token !== group.inviteToken) throw new AppError("forbidden", "Choose your name from the invite.");
+      if (await waitForSpace(tx, group.id, user, own.name, own.id, now)) return { waiting: group.id };
       await addMember(tx, group.id, user, own.name, now);
     } else {
-      await addMember(tx, group.id, user, nameSchema.parse(rawDisplayName), now);
+      const name = nameSchema.parse(rawDisplayName);
+      if (await waitForSpace(tx, group.id, user, name, null, now)) return { waiting: group.id };
+      await addMember(tx, group.id, user, name, now);
     }
     return group.id;
   });
@@ -446,12 +469,13 @@ export async function addMember(tx: Tx, groupId: string, user: User, displayName
   } else {
     await tx.insert(members).values({ groupId, userId: user.id, displayName, role: "member", joinedAt: now });
   }
+  await tx.delete(joinRequests).where(and(eq(joinRequests.groupId, groupId), eq(joinRequests.userId, user.id)));
   await appendMemberOptions(tx, groupId, user, now);
   const others = await groupMemberIds(tx, groupId, [user.id]);
   await emit(tx, { type: "member_joined", groupId, actorId: user.id, userIds: others, now });
 }
 
-async function notifyTagged(tx: Tx, groupId: string, user: User, tagged: Awaited<ReturnType<typeof bindPlace>>["tagged"], now: Date) {
+export async function notifyTagged(tx: Tx, groupId: string, user: User, tagged: Awaited<ReturnType<typeof bindPlace>>["tagged"], now: Date) {
   for (const c of tagged) {
     if (c.moderation === "visible" && c.status !== "cancelled") {
       await emit(tx, { type: "about_you", groupId, callId: c.id, actorId: c.authorId, userIds: [user.id], now });
