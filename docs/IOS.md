@@ -79,16 +79,25 @@ In 1.2 on iOS 16 and later, use the native Paste button before signing in. Older
 
 On an iPhone, copy a test invite and install a clean build. Tap Paste, cancel Apple sign-in, then sign in again. Confirm you see the correct group's list of names and that an unlisted name requires approval. Check an unrelated link, an expired invite and an overwritten clipboard too. The app cannot recover a link that is no longer on the clipboard.
 
-## Meta install measurement
+## Meta install measurement in 1.2.1
 
-The app carries Meta's SDK (core only, linked by `scripts/ios-setup.mjs`) so ad campaigns can optimise for installs.
-`ios/App/App/MetaInstalls.swift` starts it at launch; it reports installs and app opens and nothing else.
-The advertising identifier is never collected and the app shows no tracking prompt.
+The scene asks for tracking authorization only with both iOS settings present. Meta starts after permission
+is granted. An explicit activation reports a first install and later sessions. The SDK receives no launch
+URL or Who’ll account data. Advertising ID, automatic purchase logging, link and screen metadata, and
+product improvement logging are disabled. All app features work with permission denied.
 
-- It is off unless the build has both repository **variables** `META_APP_ID` and `META_CLIENT_TOKEN`
-  (Meta for Developers → the app → Settings: App ID under Basic, Client token under Advanced). Both ship inside the
-  app, so they are not secrets.
-- In Meta, the app needs the iOS platform added with bundle id `app.wholl.ios` and the App Store id.
-- App Store Connect → App Privacy must list what Meta receives before a build with the variables is submitted,
-  and `/privacy` describes it (the "Meta" entry).
-- To check a build: Meta Events Manager → the app → Test events, then open the app.
+1. Register the iOS platform for Who’ll in Meta for Developers with bundle ID `app.wholl.ios` and
+   store ID `6831526797`. Confirm the app is connected to the intended ad account.
+2. Set GitHub Actions variable `META_APP_ID` and secret `META_CLIENT_TOKEN` (client token under Advanced).
+   An existing repository variable of the same name is also supported. Use the iOS client token only.
+   It is embedded in the app. Never use a server secret, access token or personal credential.
+3. Run TestFlight with **Require Meta install measurement** checked. Signed tag uploads require it too.
+   The workflow checks values before signing and compares the produced app's plist before upload.
+   Unsigned checks and local builds can omit both values. To intentionally ship without measurement,
+   leave both values empty and uncheck the option on a manual run.
+4. On a fresh iPhone installation via TestFlight with tracking requests allowed, accept once and check
+   the correct app in Events Manager → Test Events. Confirm activation on the device, check the install
+   in Meta's activity view, then background and reopen. Verify no duplicate install. Exercise an invite
+   and check that the invite URL, screen contents, group and purchases are absent.
+5. Test a separate clean install with tracking denied. Check that the game works and Meta stays off.
+   Check the App Privacy disclosures in App Store Connect before submitting for review.

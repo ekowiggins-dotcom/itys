@@ -1,16 +1,48 @@
-import UIKit
+import AppTrackingTransparency
 import FBSDKCoreKit
+import UIKit
 
-/// Tells Meta when the app is installed and opened, so its ad campaigns can aim at people who install
-/// (without this, Meta can only aim at people who tap the ad). Nothing else is sent: no account, names,
-/// groups, calls or picks, no advertising identifier (collection is off in Info.plist and here), and the app
-/// never asks for permission to track. Off entirely when the build has no Meta app id.
+/// Start only after consent. Never pass a launch URL, Apple account or game data to Meta.
+@MainActor
 enum MetaInstalls {
-    static func start(_ application: UIApplication, _ options: [UIApplication.LaunchOptionsKey: Any]?) {
+    private static var requested = false
+    private static var initialized = false
+    private static var activated = false
+
+    static func sceneDidBecomeActive() {
         guard let id = Bundle.main.object(forInfoDictionaryKey: "FacebookAppID") as? String, !id.isEmpty,
-              let token = Bundle.main.object(forInfoDictionaryKey: "FacebookClientToken") as? String, !token.isEmpty
-        else { return }
-        Settings.shared.isAdvertiserIDCollectionEnabled = false
-        ApplicationDelegate.shared.application(application, didFinishLaunchingWithOptions: options)
+              let token = Bundle.main.object(forInfoDictionaryKey: "FacebookClientToken") as? String, !token.isEmpty,
+              UIApplication.shared.applicationState == .active else { return }
+
+        switch ATTrackingManager.trackingAuthorizationStatus {
+        case .notDetermined:
+            guard !requested else { return }
+            requested = true
+            ATTrackingManager.requestTrackingAuthorization { status in
+                guard status == .authorized else { return }
+                // If the permission sheet is still dismissing, the next scene activation handles it.
+                DispatchQueue.main.async { sceneDidBecomeActive() }
+            }
+        case .authorized:
+            guard !activated else { return }
+            activated = true
+            if !initialized {
+                initialized = true
+                // Info.plist opts out at startup. Only touch Settings after the SDK has configured its dependencies.
+                ApplicationDelegate.shared.application(UIApplication.shared, didFinishLaunchingWithOptions: nil)
+                Settings.shared.isAdvertiserIDCollectionEnabled = false
+                Settings.shared.isAutoLogAppEventsEnabled = false
+                Settings.shared.isMetaDataCollectionEnabled = false
+                Settings.shared.isAutoLogProductImprovementEnabled = false
+            }
+            // The SDK deduplicates installs. Do not enable automatic purchase or UI logging.
+            AppEvents.shared.activateApp()
+        default:
+            return
+        }
+    }
+
+    static func sceneDidEnterBackground() {
+        activated = false
     }
 }

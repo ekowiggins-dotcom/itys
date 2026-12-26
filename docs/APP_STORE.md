@@ -46,7 +46,15 @@ Data **linked to the user**, used for **App Functionality** only, **not** used f
 | Identifiers → Device ID | push token (only if notifications are allowed) |
 | Purchases → Purchase History | Who'll Pro subscription: plan, transaction ids, renewal and expiry dates (from 1.1) |
 
-Not collected: location, contacts, browsing history, financial info (payment happens at Apple), health, diagnostics/analytics, advertising data. No tracking.
+### Additional review for 1.2.1
+
+The table above describes first-party functionality. The previous no-tracking answer does not cover
+opt-in Meta attribution. Before submitting a configured build, compare its Xcode privacy report and
+actual network behavior with App Store Connect. Review Device ID (including installation ID) and
+Product Interaction (app opens) for tracking, analytics and advertising, including matching by Meta.
+Check diagnostics and other data in the bundled SDK manifests against the features enabled.
+Keep the privacy page and answers in sync. The system tracking prompt appears on the first active
+scene when iOS permits it. Declining leaves every feature available.
 
 ## Age rating
 
