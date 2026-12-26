@@ -185,7 +185,7 @@ export async function renderNotifications(db: Db, userId: string, rows: (typeof 
       id: r.id,
       type,
       text,
-      ...(request?.readyAt ? { pushText: text, text: `${text} Make room with Who’ll Pro.` } : {}),
+      ...(request?.readyAt ? { pushText: text, text: `${text} Any member can unlock the group with Who’ll Pro.` } : {}),
       href: request ? `/groups/${r.groupId}/group` : r.type === "review_needed" ? "/review" : `/groups/${r.groupId}${c && (shownCall || access?.canSeePlaceholder) ? `#call-${c.id}` : ""}`,
       groupName: groupName.get(r.groupId) ?? "",
       createdAt: r.createdAt,

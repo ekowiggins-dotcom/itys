@@ -32,7 +32,8 @@ export default function Privacy() {
           <strong>Your Who’ll Pro subscription</strong>, if you buy one: Apple tells us which plan, its transaction
           numbers, when it started, renews or ends, whether it will renew, and any refund. The app gives Apple your
           Who’ll account ID at purchase so we know whose it is. Payment happens at Apple: we never see your card or
-          payment details.
+          payment details. We use your subscription status to unlock the groups you belong to.
+          Other members can see that the group has Pro. We don’t show them who subscribes or your billing details.
         </li>
         <li><strong>Notifications</strong> we’ve sent you, and whether you’ve read them.</li>
         <li><strong>Your phone’s push token</strong>, if you allow notifications in the iOS app, tied to the sign-in that registered it.</li>

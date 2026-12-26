@@ -54,7 +54,7 @@ export type CallInvitePreview = {
   color: string;
   memberCount: number;
   full: boolean;
-  /** Nobody new can join until whoever made the group has Who’ll Pro (free size reached, or paused). */
+  /** At the free limit, a current member can unlock more places with Pro. */
   needsPro: boolean;
   sharerName: string;
   text: string;

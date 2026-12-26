@@ -22,8 +22,8 @@ export default async function Settings() {
         <div className="card">
           <p className="small" style={{ marginTop: 0 }}>
             {pro.active
-              ? `Pro is on: groups you made can have up to ${MAX_WITH_PRO} people.`
-              : `Free groups have up to ${FREE_MEMBERS} people. Pro lets groups you made have up to ${MAX_WITH_PRO}.`}
+              ? `Your Pro subscription unlocks every group you’re in for up to ${MAX_WITH_PRO} people.`
+              : `Free groups have up to ${FREE_MEMBERS} people. Any member with Pro unlocks the group for up to ${MAX_WITH_PRO}.`}
           </p>
           <Link href="/settings/subscription" className="btn secondary">
             {pro.active ? "Your subscription" : "See Who’ll Pro"}

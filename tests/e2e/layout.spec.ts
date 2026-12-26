@@ -39,31 +39,34 @@ const signedIn: Screen[] = [
       await p.getByRole("button", { name: "New call" }).click();
       const sheet = p.getByRole("dialog", { name: "New call" });
       await expect(sheet).toContainText("Your predictions are safe.");
-      await expect(sheet).toContainText("Bo can renew Who’ll Pro to create new questions or invite more friends.");
-      await expect(sheet.getByRole("link", { name: /Renew Who’ll Pro/ })).toHaveCount(0);
+      await expect(sheet).toContainText("Anyone in this group can unlock new questions and invites with Who’ll Pro.");
+      await expect(sheet.getByRole("link", { name: /Unlock group with Who’ll Pro/ })).toHaveAttribute("href", "/settings/subscription");
     },
   },
 ];
 
-test("the host sees the same renewal message on both tabs, in New call and in settings", async ({ page }) => {
-  await signIn(page, "bo@example.com");
-  const group = await openGroup(page, "Five-a-side");
-  const check = async () => {
-    await expect(page.getByText("Your predictions are safe.", { exact: true })).toBeVisible();
-    await expect(page.getByText(/Keep playing and discover your \d{4} results together\. Renew Who’ll Pro to create new questions or invite more friends\./)).toBeVisible();
-    await expect(page.getByText(/group is paused|paused until/i)).toHaveCount(0);
-  };
-  await check();
-  await page.getByRole("button", { name: "New call" }).click();
-  const sheet = page.getByRole("dialog", { name: "New call" });
-  await expect(sheet).toContainText("Your predictions are safe.");
-  await expect(sheet.getByRole("link", { name: /Renew Who’ll Pro/ })).toHaveAttribute("href", "/settings/subscription");
-  await page.goto(group + "/group");
-  await check();
-  await page.getByRole("link", { name: /Renew Who’ll Pro/ }).click();
-  await expect(page).toHaveURL(/\/settings\/subscription$/);
-  await check();
-});
+for (const [role, email] of [["host", "bo@example.com"], ["friend", "ada@example.com"]]) {
+  test(`the ${role} can unlock Pro on both tabs and in New call`, async ({ page }) => {
+    await signIn(page, email);
+    const group = await openGroup(page, "Five-a-side");
+    const check = async () => {
+      await expect(page.getByText("Your predictions are safe.", { exact: true })).toBeVisible();
+      await expect(page.getByText(/Keep playing and discover your \d{4} results together\. Anyone in this group can unlock new questions and invites with Who’ll Pro\./)).toBeVisible();
+      await expect(page.getByText(/group is paused|paused until/i)).toHaveCount(0);
+    };
+    await check();
+    await page.getByRole("button", { name: "New call" }).click();
+    const sheet = page.getByRole("dialog", { name: "New call" });
+    await expect(sheet).toContainText("Your predictions are safe.");
+    await expect(sheet.getByRole("link", { name: /Unlock group with Who’ll Pro/ })).toHaveAttribute("href", "/settings/subscription");
+    await page.goto(group + "/group");
+    await check();
+    await page.getByRole("link", { name: /Unlock group with Who’ll Pro/ }).click();
+    await expect(page).toHaveURL(/\/settings\/subscription$/);
+    await check();
+    await expect(page.getByText(/One member with Pro unlocks/)).toBeVisible();
+  });
+}
 
 const signedOut: Screen[] = [
   { name: "landing", open: async (p) => void (await p.goto("/")) },

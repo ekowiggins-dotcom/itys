@@ -45,8 +45,8 @@ export type GroupView = {
   namedInvites: boolean;
   pendingNames: string[];
   mySelection: { ref: string; choices: { id: string; name: string }[] } | "locked" | null;
-  /** Size limit, who pays for more, and whether the group is paused (subscriptions.ts). */
-  plan: GroupPlan & { payerIsMe: boolean };
+  /** Group coverage is independent of who administers it. */
+  plan: GroupPlan;
 };
 
 export async function createGroup(
@@ -241,7 +241,7 @@ export async function groupForMember(db: Db, user: User, groupId: string, now = 
     pendingNames: choices?.names.map((p) => p.name) ?? [],
     mySelection: mine?.at && choices ? { ref: `${mine.id}/${mine.at.toISOString()}`, choices: choices.names }
       : choices?.rejoining && me.role === "member" && me.hasAnswered ? "locked" : null,
-    plan: { ...plan, payerIsMe: plan.payerId === user.id },
+    plan,
   };
 }
 
@@ -267,7 +267,7 @@ export async function invitePreview(db: Db, token: string, ip: string, user: Use
     alreadyMember = !!m;
   }
   const color = GROUP_COLORS[groupColorKey(group.color, group.id)];
-  // Past its free size without Pro (or paused): nobody new can join until whoever made the group subscribes.
+  // Past its free size without Pro (or paused): nobody new can join until a member subscribes or a space opens.
   const plan = await groupPlan(db, group.id, now);
   const needsPro = n < MAX_MEMBERS && !plan.canAddMember;
   const [waiting] = user ? await db.select({ id: joinRequests.id }).from(joinRequests)
@@ -445,7 +445,7 @@ export async function addMember(tx: Tx, groupId: string, user: User, displayName
     .from(members)
     .where(and(eq(members.groupId, groupId), isNull(members.leftAt)));
   if (n >= MAX_MEMBERS) throw new AppError("conflict", `This group is full (${MAX_MEMBERS} people).`);
-  // Free groups have up to 4 people; more needs the payer's Who'll Pro, and a paused group takes nobody new.
+  // Free groups have up to 4 people; larger groups need a member with Who’ll Pro, and a paused group takes nobody new.
   await assertCanAddMember(tx, groupId, now);
 
   const [taken] = await tx

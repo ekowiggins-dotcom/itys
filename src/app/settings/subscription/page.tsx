@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { renewalMessage, renewalTitle } from "@/lib/pro-renewal";
+import { RequestRefresh } from "../../groups/RequestRefresh";
 import { ProOffer } from "./ProOffer";
 import { getDb } from "@/server/db";
 import { myGroups } from "@/server/groups";
 import { requireUser } from "@/server/session";
-import { FREE_MEMBERS, groupPlan, MAX_WITH_PRO, proProductIds, proStatus } from "@/server/subscriptions";
+import { FREE_MEMBERS, groupPlans, MAX_WITH_PRO, proProductIds, proStatus } from "@/server/subscriptions";
 
 export const metadata: Metadata = { title: "Who’ll Pro · Who’ll" };
 
@@ -16,23 +17,22 @@ export default async function Subscription() {
   const user = await requireUser("/settings/subscription");
   const db = await getDb();
   const now = new Date();
-  const status = await proStatus(db, user.id, now);
-  const mine = [];
-  for (const g of await myGroups(db, user)) {
-    const plan = await groupPlan(db, g.id, now);
-    if (plan.payerId === user.id && plan.memberCount > plan.freeMembers - 1) mine.push({ ...g, plan });
-  }
-  const paused = mine.filter((g) => g.plan.frozen);
+  const [status, mine] = await Promise.all([proStatus(db, user.id, now), myGroups(db, user)]);
+  const plans = await groupPlans(db, mine.map(g => g.id), now);
+  const paused = mine.filter(g => plans.get(g.id)?.frozen);
+  const canUnlock = [...plans.values()].some(plan => plan.enforced && !plan.hasPro && !plan.canAddMember);
+  const covered = mine.filter(g => plans.get(g.id)?.hasPro);
 
   return (
     <>
       <p>
         <Link href="/settings">← Settings</Link>
       </p>
+      {canUnlock && <RequestRefresh silent />}
       <h1>Who’ll Pro</h1>
       <p>
-        Free groups have up to {FREE_MEMBERS} people. With Pro, every group you made can have up to {MAX_WITH_PRO}. One subscription
-        covers all of them, and everyone in them plays free. Points stay free and are only for being right.
+        Free groups have up to {FREE_MEMBERS} people. One member with Pro unlocks up to {MAX_WITH_PRO} places for everyone.
+        Your subscription covers every group you’re in, including groups you join later. The admin stays the same.
       </p>
 
       <div className="card stack">
@@ -54,8 +54,15 @@ export default async function Subscription() {
           </p>
         ) : (
           <p>
-            <strong>You don’t have Pro.</strong>
+            <strong>You don’t have a personal subscription.</strong>
           </p>
+        )}
+        {!status.active && covered.length > 0 && (
+          <div>
+            <strong>Already unlocked by another member</strong>
+            <p className="small">{covered.map(g => g.name).join(", ")}</p>
+            <p className="small muted">You don’t need a subscription for {covered.length === 1 ? "this group" : "these groups"}.</p>
+          </div>
         )}
         {paused.length > 0 && (
           <div>

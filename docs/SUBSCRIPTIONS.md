@@ -1,6 +1,6 @@
 # Who’ll Pro: setting up the subscription (v1.1)
 
-Groups of up to 4 people are free. Who’ll Pro lets every group someone created have up to 20. How it works in the
+Groups of up to 4 people are free. One current member with Who’ll Pro unlocks up to 20 places for everyone. How it works in the
 app: README.md → “Who’ll Pro”. This page is the App Store Connect side.
 
 ## 0. The switch
@@ -51,19 +51,18 @@ no keys on the server).
   `environment = 'Sandbox'`.
 - To test again from scratch: App Store Connect → Users and Access → Sandbox → Test Accounts → clear purchase
   history, or use a new sandbox Apple ID (Settings → App Store → Sandbox Account on the iPhone).
-- Things to try: buy monthly with the free week; make a 5th person join (group link and call invite); cancel in
-  Settings → Subscriptions and let it expire (the group pauses, members see “Paused until … renews”); renew;
-  **Restore purchases** after deleting and reinstalling the app.
+- Test with a member who isn’t the admin. Start a trial and verify that a fifth person can join, while the original admin still manages the group. Try **Restore purchases** after reinstalling the app.
+- Test two subscribers. The group should keep Pro until the last subscriber leaves or loses access. Members should then see “Your predictions are safe.” in groups above their free size.
 
 ## 4. App Review
 
 - Add both products to the **1.1 version** before submitting (“In-App Purchases and Subscriptions” on the version
   page); the first subscription must be submitted together with an app version.
 - The App Review demo account’s group already has 4 people, so the reviewer sees “Free groups have up to 4 people”
-  on the group’s Group tab with “Get Who’ll Pro →”. Review note suggestion:
+  on the group’s Group tab with “Unlock group with Who’ll Pro →”. Review note suggestion:
 
-  > Who’ll Pro is an optional auto-renewable subscription for people who create groups of more than 4 friends. To
-  > see it: sign in with the demo account, open “App Review demo” → Group tab → “Get Who’ll Pro”, or Settings →
+  > Who’ll Pro is an optional auto-renewable subscription that any member can use to unlock groups of up to 20. To
+  > see it: sign in with the demo account, open “App Review demo” → Group tab → “Unlock group with Who’ll Pro”, or Settings →
   > Who’ll Pro. “Restore purchases” is on the same screen. Points in the game remain free and can’t be bought.
 
 - The purchase screen shows the price and period from the App Store, the free week, that it renews automatically
