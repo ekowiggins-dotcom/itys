@@ -53,7 +53,7 @@ export function ProOffer({ userId, productIds, active }: { userId: string; produ
         const s = await syncSubscriptionAction({ transactions: [r.transaction], renewals: r.renewals ?? [] });
         if (s.error) setMessage({ error: s.error });
         else {
-          setMessage({ ok: "You’ve got Who’ll Pro. Your groups can now have up to 20 people." });
+          setMessage({ ok: "Who’ll Pro is on. Every group you’re in can now have up to 20 people." });
           void haptic("success");
           router.refresh();
         }
@@ -80,7 +80,7 @@ export function ProOffer({ userId, productIds, active }: { userId: string; produ
       const s = await syncSubscriptionAction({ ...r, restore: true });
       if (s.error) setMessage({ error: s.error });
       else if (s.active) {
-        setMessage({ ok: "Restored. Who’ll Pro is on for this account." });
+        setMessage({ ok: "Restored. Who’ll Pro is on for every group you’re in." });
         router.refresh();
       } else setMessage({ error: "Your Who’ll Pro subscription has ended. You can subscribe again above." });
     } catch {

@@ -39,7 +39,7 @@ export default async function Groups({ searchParams }: PageProps<"/groups">) {
         <section className="card stack join-wait" key={r.id}>
           <span className="request-person"><span aria-hidden="true">{r.icon}</span> {r.name} · {r.group}</span>
           <h2>{r.declined ? "Request declined" : r.readyAt
-            ? `This group is full. Ask ${r.admin ?? "the host"} to get Who’ll Pro.`
+            ? "This group is full. Any current member can unlock it with Who’ll Pro."
             : `Waiting for ${r.admin ?? "the group admin"} to approve you`}</h2>
           <p className="small muted">{r.declined
             ? "Your request wasn’t approved. Check with the host, then open the group link to try again."

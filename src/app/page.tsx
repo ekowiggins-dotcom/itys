@@ -66,7 +66,7 @@ const FAQ = [
   {
     q: "Is it free?",
     a: proLimitsOn()
-      ? `Yes. Groups of up to ${FREE_MEMBERS} people are free. For bigger groups (up to ${MAX_WITH_PRO}), the person who made the group can get Who’ll Pro; everyone else still plays free. Points are always free.`
+      ? `Yes. Groups of up to ${FREE_MEMBERS} people are free. If any member has Who’ll Pro, up to ${MAX_WITH_PRO} people can play together. Only one member needs to subscribe. Points are always free.`
       : "Yes. Make a group, invite your friends and play. Points are free.",
   },
   {

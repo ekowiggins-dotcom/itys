@@ -12,7 +12,7 @@ import { assertNotFrozen } from "./subscriptions";
 /** A friend who hasn't joined yet has no identity to protect. Keep this outside calls entirely. */
 export async function saveFriendDraft(tx: Tx, user: User, groupId: string, input: NewCall, now: Date, list?: string) {
   await requireMember(tx, user, groupId);
-  await assertNotFrozen(tx, user, groupId, now);
+  await assertNotFrozen(tx, groupId, now);
   const d = validateNewCall(input, now);
   if (d.subjectId || d.reservedName) throw new AppError("invalid", "Choose one friend before posting.");
   await hit(tx, LIMITS.createDraft, user.id, now);

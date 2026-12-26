@@ -86,8 +86,8 @@ export type InsertCallOptions = {
 export async function insertCall(tx: Tx, user: User, groupId: string, data: ReturnType<typeof validateNewCall>, now: Date, opts: InsertCallOptions = {}) {
   {
     await requireMember(tx, user, groupId);
-    // A group past its free size whose payer's Pro has ended is paused: no new calls until they renew.
-    await assertNotFrozen(tx, user, groupId, now);
+    // Above the free size, a current member must have Pro to create new calls.
+    await assertNotFrozen(tx, groupId, now);
     let subjectPlaceId: string | null = null;
     if (data.reservedName) {
       const [place] = await tx.select().from(invitePlaces)

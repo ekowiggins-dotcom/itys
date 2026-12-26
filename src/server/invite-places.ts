@@ -33,7 +33,7 @@ export async function waitForSpace(tx: Tx, groupId: string, user: User, name: st
   const plan = await groupPlan(tx, groupId, now);
   if (plan.canAddMember) return false;
   if (plan.memberCount >= MAX_WITH_PRO) throw new AppError("conflict", "This group is full.");
-  if (!plan.payerId) throw new AppError("invalid", "This group has no active host.");
+  if (!plan.hasAdmin) throw new AppError("invalid", "This group has no active host.");
 
   const [mine] = await tx.select().from(joinRequests)
     .where(and(eq(joinRequests.userId, user.id), eq(joinRequests.groupId, groupId))).for("update");

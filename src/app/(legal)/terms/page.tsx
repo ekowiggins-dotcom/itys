@@ -15,7 +15,7 @@ export default function Terms() {
       <h2>A free game, just for fun</h2>
       <ul>
         <li>
-          Who’ll is free to play. An optional subscription, Who’ll Pro, lets groups you create have more people (see
+          Who’ll is free to play. An optional subscription, Who’ll Pro, lets groups you belong to have more people (see
           below). It never changes how points work.
         </li>
         <li>Points are only earned by being right and are just for fun.</li>
@@ -26,8 +26,8 @@ export default function Terms() {
       <h2>Who’ll Pro (subscription)</h2>
       <ul>
         <li>
-          Free groups have up to 4 people. With Who’ll Pro, every group you created can have up to 20. One subscription
-          covers all of them; the people in them don’t pay.
+          Free groups have up to 4 people. If any current member has Who’ll Pro, the group can have up to 20.
+          Your subscription covers every group you belong to. Subscribing doesn’t change who administers a group.
         </li>
         <li>
           Pro is an auto-renewing subscription bought through Apple in the Who’ll iPhone app, monthly or yearly. The price
@@ -44,8 +44,9 @@ export default function Terms() {
           policies. Deleting your Who’ll account doesn’t cancel the subscription, so cancel it at Apple first.
         </li>
         <li>
-          If Pro ends, a group of yours with more than its free size is paused: nobody can make new calls or join until
-          you subscribe again. Open calls carry on, nobody is removed and nothing is deleted.
+          If the last member with Pro leaves or their subscription ends, groups above their free size keep all members
+          and predictions. Everyone can finish existing calls and see their results as usual. New calls and new members
+          require a current member with Pro while the group is above its free size.
         </li>
         <li>
           Apple’s{" "}

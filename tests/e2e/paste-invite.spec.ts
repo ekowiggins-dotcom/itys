@@ -120,12 +120,12 @@ test("the fifth person can sign in, choose a name and wait without joining until
     if (name !== "Leo") {
       await expect(friend.locator(".my-name")).toContainText("Playing as " + name);
     } else {
-      await expect(friend.getByRole("heading", { name: /This group is full. Ask Ada/ })).toBeVisible();
+      await expect(friend.getByRole("heading", { name: /This group is full. Any current member/ })).toBeVisible();
       await friend.goto(path);
-      await expect(friend.getByText(/You’ll join automatically/)).toBeVisible();
+      await expect(friend.getByText(/We’ve let Ada know. You’ll join automatically/)).toBeVisible();
       await host.reload();
       await expect(host.getByRole("heading", { name: "Leo is waiting to join Friday friends." })).toBeVisible();
-      await expect(host.getByRole("link", { name: "Get Who’ll Pro" })).toHaveAttribute("href", "/settings/subscription");
+      await expect(host.getByRole("link", { name: "Unlock group with Who’ll Pro" })).toHaveAttribute("href", "/settings/subscription");
       await friend.getByRole("button", { name: "Leave waiting list" }).click();
       await expect(friend.getByText(/This group is full/)).toHaveCount(0);
       await host.reload();
@@ -133,5 +133,28 @@ test("the fifth person can sign in, choose a name and wait without joining until
     }
     await friend.close();
   }
+  await host.close();
+});
+
+test("a friend who already has Pro unlocks the group while the host keeps the admin controls", async ({ browser }) => {
+  const { host, options, invite } = await makeGroup(browser, ["Maya", "Sam"]);
+  const friend = await browser.newPage(options);
+  await signIn(friend, "pro-member@example.com", new URL(invite).pathname);
+  await friend.getByRole("button", { name: "Maya", exact: true }).click();
+  await friend.waitForURL(/\/groups\/[a-f0-9-]+$/);
+  await friend.goto(friend.url() + "/group");
+  await host.reload();
+  for (const page of [friend, host]) {
+    await expect(page.getByText("Who’ll Pro is active for this group.")).toBeVisible();
+    await expect(page.getByRole("link", { name: /Unlock group/ })).toHaveCount(0);
+  }
+  await expect(friend.locator(".group-link")).toHaveCount(0);
+  await expect(host.locator(".group-link .invite")).toHaveText(invite);
+  await host.goto("/settings/subscription");
+  await expect(host.getByText("Already unlocked by another member")).toBeVisible();
+  await expect(host.getByText("Friday friends", { exact: true })).toBeVisible();
+  await expect(host.getByText("You don’t need a subscription for this group.")).toBeVisible();
+  await expect(host.getByText("Pro is on.")).toHaveCount(0);
+  await friend.close();
   await host.close();
 });

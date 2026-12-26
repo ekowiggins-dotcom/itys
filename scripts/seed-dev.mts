@@ -130,5 +130,14 @@ for (const [u, n] of [[ada, "Ada"], [cem, "Cem"], [dee, "Dee"], [sukru, "Şükr�
 await createCall(db, cem, big, { text: "Will Dee score on Sunday?", kind: "yes_no", subjectId: dee.id, lockAt: ahead(20), eventAt: ahead(30) }, new Date(now));
 await db.update(schema.subscriptions).set({ expiresAt: ago(24) }).where(eq(schema.subscriptions.originalTransactionId, "seed-bo"));
 
+// Separate from the demo group so expiry and free-limit screens still exercise their own states.
+if (process.env.E2E_SIGN_IN === "1") {
+  const member = await user("pro-member@example.com", "Maya");
+  await db.insert(schema.subscriptions).values({
+    originalTransactionId: "seed-member", transactionId: "seed-member", userId: member.id,
+    productId: "app.wholl.ios.pro.yearly", environment: "Sandbox", purchasedAt: ago(24), expiresAt: ahead(24),
+  }).onConflictDoNothing();
+}
+
 await pg.close();
 console.log(`Seeded "Demo flat", "Çılgın Kuzenler" and "Five-a-side" (paused). Sign in as ada@example.com and open /groups/${groupId}`);

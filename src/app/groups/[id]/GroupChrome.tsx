@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { Sheet } from "../../components/Sheet";
 import { Toast } from "../../components/Toast";
+import { RequestRefresh } from "../RequestRefresh";
 import { NewCallForm } from "./NewCallForm";
 import { NEW_LIST_EVENT } from "./NewYearCard";
 import { CallListForm } from "../CallListForm";
@@ -81,6 +82,7 @@ export function GroupChrome({
 
   return (
     <>
+      {path === base && renewalNotice && <RequestRefresh silent />}
       {path === base && (
       <button type="button" className="fab" onClick={() => setOpen(true)} aria-label="New call">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true">

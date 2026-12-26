@@ -2,19 +2,17 @@
  * Who'll Pro: bigger groups.
  *
  * - Groups of up to 4 active members are free (`groups.free_members`; groups made before Pro keep the size they
- *   had then). Beyond that, the group's payer needs Pro. The payer is the member who created the group, or the
- *   admin once the creator has left or deleted their account (so a group never depends on someone who's gone).
- * - One Pro subscription covers every group its owner pays for. Monthly or yearly, bought in the iOS app.
- * - If the payer's Pro ends while the group has more members than its free size, the group is paused ("frozen"):
- *   no new calls and no new members until they renew. Open calls carry on (picks, settling, disputes), nobody is
- *   removed and nothing is deleted.
+ *   had then). One active member with Pro covers the whole group, regardless of role.
+ * - A subscription covers every group its owner belongs to. Billing and admin rights stay separate.
+ * - If no active member has Pro and the group exceeds its free size, the group is paused ("frozen"):
+ *   no new calls or members. Open calls carry on (picks, settling, disputes) and everyone stays.
  * - Points stay free: Pro only changes how many people a group can have.
  *
  * Subscriptions come from the App Store as signed data (see storekit.ts): the app sends StoreKit 2 transactions
  * after a purchase or restore, and Apple sends App Store Server Notifications v2 for renewals, expiry, billing
  * problems, refunds and revocation. The app sets `appAccountToken` to the buyer's user id, which links them.
  */
-import { and, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, countDistinct, desc, eq, gt, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { renewalMessage, renewalTitle } from "@/lib/pro-renewal";
 import type { User } from "./auth";
@@ -60,17 +58,23 @@ export type ProStatus = {
   revoked: boolean;
 };
 
-const isActive = (s: typeof subscriptions.$inferSelect, now: Date) =>
-  !s.revokedAt && Math.max(s.expiresAt.getTime(), s.graceUntil?.getTime() ?? 0) > now.getTime();
+// The account screen and group limits use the same entitlement, including trials and billing grace.
+// Cancelling auto-renew does not shorten a paid period. A revocation ends access immediately.
+const activeAt = (now: Date) => sql<boolean>`${and(
+  isNull(subscriptions.revokedAt),
+  or(gt(subscriptions.expiresAt, now), and(isNotNull(subscriptions.graceUntil), gt(subscriptions.graceUntil, now))),
+)}`;
 
 /** The person's Pro status: their active subscription if they have one, else the one that ended last. */
 export async function proStatus(db: Db | Tx, userId: string, now = new Date()): Promise<ProStatus> {
-  const rows = await db.select().from(subscriptions).where(eq(subscriptions.userId, userId)).orderBy(desc(subscriptions.expiresAt));
-  const s = rows.find((r) => isActive(r, now)) ?? rows[0];
-  if (!s) return { active: false, productId: null, expiresAt: null, autoRenew: false, inTrial: false, graceUntil: null, revoked: false };
+  const active = activeAt(now);
+  const [row] = await db.select({ subscription: subscriptions, active }).from(subscriptions)
+    .where(eq(subscriptions.userId, userId)).orderBy(desc(active), desc(subscriptions.expiresAt)).limit(1);
+  if (!row) return { active: false, productId: null, expiresAt: null, autoRenew: false, inTrial: false, graceUntil: null, revoked: false };
+  const s = row.subscription;
   const inGrace = !!s.graceUntil && s.graceUntil > now && s.expiresAt <= now;
   return {
-    active: isActive(s, now),
+    active: row.active,
     productId: s.productId,
     expiresAt: s.expiresAt,
     autoRenew: s.autoRenew,
@@ -84,50 +88,51 @@ export async function hasPro(db: Db | Tx, userId: string, now = new Date()) {
   return (await proStatus(db, userId, now)).active;
 }
 
-/** How big a group may get, who pays for it, and whether it's paused. */
+/** Only group-level coverage is shared. The subscriber and their billing details stay private. */
 export type GroupPlan = {
   memberCount: number;
   freeMembers: number;
-  payerId: string | null;
-  /** The payer's name in this group. */
-  payerName: string | null;
-  payerHasPro: boolean;
-  /** The most active members allowed right now. */
+  hasAdmin: boolean;
+  hasPro: boolean;
   limit: number;
-  /** More members than the free size and the payer has no Pro: no new calls or members. */
   frozen: boolean;
   canAddMember: boolean;
-  /** Whether limits apply at all (PRO_LIMITS=on). */
   enforced: boolean;
 };
 
-export async function groupPlan(db: Db | Tx, groupId: string, now = new Date()): Promise<GroupPlan> {
-  const [g] = await db
-    .select({ freeMembers: groups.freeMembers, createdBy: groups.createdBy })
-    .from(groups)
-    .where(eq(groups.id, groupId));
-  if (!g) throw new AppError("not_found", "Group doesn't exist or you don't have access.");
-  const active = await db
-    .select({ userId: members.userId, displayName: members.displayName, role: members.role })
-    .from(members)
-    .where(and(eq(members.groupId, groupId), isNull(members.leftAt)));
-  const payer = active.find((m) => m.userId === g.createdBy) ?? active.find((m) => m.role === "admin") ?? null;
-  const payerHasPro = payer ? await hasPro(db, payer.userId, now) : false;
-  const freeMembers = Math.min(g.freeMembers, MAX_WITH_PRO);
+/** Count people once even if a member has more than one active transaction. Only current members count.
+ * The caller supplies groups from the user's memberships or a validated invitation. */
+export async function groupPlans(db: Db | Tx, ids: string[], now: Date) {
+  const plans = new Map<string, GroupPlan>();
+  if (!ids.length) return plans;
+  const rows = await db.select({
+    id: groups.id,
+    freeMembers: groups.freeMembers,
+    memberCount: countDistinct(members.userId),
+    hasAdmin: sql<boolean>`count(*) filter (where ${members.role} = 'admin') > 0`,
+    hasPro: sql<boolean>`count(${subscriptions.userId}) > 0`,
+  }).from(groups)
+    .leftJoin(members, and(eq(members.groupId, groups.id), isNull(members.leftAt), isNull(members.bannedAt)))
+    .leftJoin(subscriptions, and(eq(subscriptions.userId, members.userId), activeAt(now)))
+    .where(inArray(groups.id, ids)).groupBy(groups.id, groups.freeMembers);
+
   const enforced = proLimitsOn();
-  const limit = payerHasPro || !enforced ? MAX_WITH_PRO : freeMembers;
-  const frozen = enforced && active.length > freeMembers && !payerHasPro;
-  return {
-    memberCount: active.length,
-    freeMembers,
-    payerId: payer?.userId ?? null,
-    payerName: payer?.displayName ?? null,
-    payerHasPro,
-    limit,
-    frozen,
-    canAddMember: !frozen && active.length < limit,
-    enforced,
-  };
+  for (const { id, memberCount, hasAdmin, hasPro, freeMembers: savedSize } of rows) {
+    const freeMembers = Math.min(savedSize, MAX_WITH_PRO);
+    const limit = hasPro || !enforced ? MAX_WITH_PRO : freeMembers;
+    const frozen = enforced && memberCount > freeMembers && !hasPro;
+    plans.set(id, {
+      memberCount, freeMembers, hasAdmin, hasPro, limit, frozen, enforced,
+      canAddMember: !frozen && memberCount < limit,
+    });
+  }
+  return plans;
+}
+
+export async function groupPlan(db: Db | Tx, groupId: string, now = new Date()): Promise<GroupPlan> {
+  const plan = (await groupPlans(db, [groupId], now)).get(groupId);
+  if (!plan) throw new AppError("not_found", "Group doesn't exist or you don't have access.");
+  return plan;
 }
 
 /** Throws unless someone new may join. Used by groups.addMember (group invite links and call invites). */
@@ -135,27 +140,26 @@ export async function assertCanAddMember(tx: Tx, groupId: string, now: Date) {
   const plan = await groupPlan(tx, groupId, now);
   if (plan.canAddMember) {
     // While the switch is off, a group that grows past its free size keeps that size for free.
-    if (!plan.enforced && !plan.payerHasPro && plan.memberCount + 1 > plan.freeMembers) {
+    if (!plan.enforced && !plan.hasPro && plan.memberCount + 1 > plan.freeMembers) {
       await tx.update(groups).set({ freeMembers: sql`GREATEST(${groups.freeMembers}, ${plan.memberCount + 1})` }).where(eq(groups.id, groupId));
     }
     return plan;
   }
-  if (plan.payerHasPro) throw new AppError("conflict", `This group is full (${plan.limit} people).`);
+  if (plan.hasPro) throw new AppError("conflict", `This group is full (${plan.limit} people).`);
   if (plan.frozen) {
-    throw new AppError("conflict", "The host can renew Who’ll Pro to make room for you.");
+    throw new AppError("conflict", "Any current member can unlock this group with Who’ll Pro.");
   }
   throw new AppError(
     "conflict",
-    `Free groups have up to ${plan.freeMembers} people. Whoever made the group can make room for more with Who’ll Pro.`,
+    `Free groups have up to ${plan.freeMembers} people. Any current member can unlock this group with Who’ll Pro.`,
   );
 }
 
 /** Throws if the group is paused. Used before making a call. */
-export async function assertNotFrozen(tx: Tx, user: User, groupId: string, now: Date) {
+export async function assertNotFrozen(tx: Tx, groupId: string, now: Date) {
   const plan = await groupPlan(tx, groupId, now);
   if (!plan.frozen) return;
-  const payer = plan.payerId === user.id ? undefined : plan.payerName ?? "The host";
-  throw new AppError("forbidden", `${renewalTitle} ${renewalMessage(now, payer)}`);
+  throw new AppError("forbidden", `${renewalTitle} ${renewalMessage(now)}`);
 }
 
 // ---------------------------------------------------------------------------------------------------------------

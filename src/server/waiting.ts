@@ -44,7 +44,7 @@ async function fillGroup(db: Db, groupId: string, now: Date) {
     const [group] = await tx.select().from(groups).where(eq(groups.id, groupId)).for("update");
     if (!group) return 0;
     const plan = await groupPlan(tx, groupId, now);
-    if (!plan.payerId || !plan.canAddMember) return 0;
+    if (!plan.hasAdmin || !plan.canAddMember) return 0;
     const requests = await tx.select().from(joinRequests).where(and(eq(joinRequests.groupId, groupId),
       isNotNull(joinRequests.readyAt), isNull(joinRequests.declinedAt)))
       .orderBy(asc(joinRequests.readyAt), asc(joinRequests.id)).limit(20).for("update");

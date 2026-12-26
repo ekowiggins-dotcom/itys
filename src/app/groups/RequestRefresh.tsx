@@ -3,8 +3,8 @@
 import { useEffect, useTransition } from "react";
 import { useRouter } from "next/navigation";
 
-/** Keep the host and the waiting friend up to date, including when they return from WhatsApp. */
-export function RequestRefresh({ waiting = false }: { waiting?: boolean }) {
+/** Refresh visible waiting lists and locked groups when a friend joins or subscribes. */
+export function RequestRefresh({ waiting = false, silent = false }: { waiting?: boolean; silent?: boolean }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   useEffect(() => {
@@ -16,6 +16,7 @@ export function RequestRefresh({ waiting = false }: { waiting?: boolean }) {
       document.removeEventListener("visibilitychange", refresh);
     };
   }, [router, waiting, pending]);
+  if (silent) return null;
   return (
     <button type="button" className="link request-refresh" disabled={pending} onClick={() => start(() => router.refresh())}>
       {pending ? "Checking…" : waiting ? "Check status" : "Refresh"}

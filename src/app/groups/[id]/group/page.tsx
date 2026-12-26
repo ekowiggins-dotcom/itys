@@ -24,20 +24,20 @@ export default async function GroupTab({ params, searchParams }: PageProps<"/gro
   const isAdmin = group.me.role === "admin";
   const requests = isAdmin ? await adminJoinRequests(db, user, id) : [];
   const waiting = requests.filter(r => r.readyAt);
-  const canUpgrade = !group.plan.payerHasPro && group.plan.payerIsMe && !group.plan.canAddMember;
+  const canUpgrade = group.plan.enforced && !group.plan.hasPro && !group.plan.canAddMember;
   const inviting = isAdmin && (await searchParams).invite === "1";
   const selections = isAdmin && group.namedInvites ? await adminSelections(db, user, id) : {};
 
   return (
     <>
-      {(!waiting.length || !group.plan.payerIsMe) && <PlanNotice plan={group.plan} place="group" />}
+      {(!waiting.length || !canUpgrade) && <PlanNotice plan={group.plan} place="group" />}
       {waiting.length > 0 && (
         <section className="card stack join-wait">
           <h2>{waiting.length === 1 ? `${waiting[0].name} is waiting to join ${group.name}.` : `${waiting.length} friends are waiting to join ${group.name}.`}</h2>
           {canUpgrade ? (
             <>
-              <p>Make room with Who’ll Pro. {waiting.length === 1 ? waiting[0].name : "Your friends"} will join automatically when Pro starts.</p>
-              <Link className="btn" href="/settings/subscription">{group.plan.frozen ? "Renew" : "Get"} Who’ll Pro</Link>
+              <p>Anyone in this group can unlock more places with Who’ll Pro. {waiting.length === 1 ? waiting[0].name : "Your friends"} will join automatically when there’s room.</p>
+              <Link className="btn" href="/settings/subscription">Unlock group with Who’ll Pro</Link>
             </>
           ) : <p>Friends join automatically as places open up.</p>}
           {waiting.map(r => (
@@ -51,6 +51,7 @@ export default async function GroupTab({ params, searchParams }: PageProps<"/gro
           ))}
         </section>
       )}
+      {!isAdmin && canUpgrade && <RequestRefresh silent />}
       {isAdmin && !group.namedInvites && (!group.plan.canAddMember || waiting.length > 0) && <RequestRefresh />}
       {inviting && <SetupSteps step={3} />}
       {inviteLink && group.namedInvites && (
@@ -74,7 +75,7 @@ export default async function GroupTab({ params, searchParams }: PageProps<"/gro
         People{" "}
         <span className="count neutral">
           {group.members.length}
-          {group.plan.enforced && !group.plan.payerHasPro ? ` of ${Math.max(group.plan.freeMembers, group.members.length)}` : ""}
+          {group.plan.enforced ? ` of ${Math.max(group.plan.limit, group.members.length)}` : ""}
         </span>
       </h2>
       <div className="card">

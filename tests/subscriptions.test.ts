@@ -11,6 +11,7 @@ import { callsForMember } from "@/server/call-views";
 import { startWithCallList } from "@/server/call-lists";
 import { registerDevice } from "@/server/devices";
 import { deliverOutbox } from "@/server/delivery";
+import { removeMember } from "@/server/moderation";
 import { inbox } from "@/server/notifications";
 import { cancelJoinRequest, myJoinRequests } from "@/server/invite-places";
 import { fillWaitingGroups } from "@/server/waiting";
@@ -248,7 +249,7 @@ describe("group size and paused groups", () => {
     expect(await pendingApprovals(db, host)).toEqual([]);
     const alerts = async () => (await inbox(db, host)).filter(n => n.type === "friend_waiting");
     const href = `/groups/${groupId}/group`;
-    expect(await alerts()).toMatchObject([{ text: "Maya is waiting to join Weekend crew. Make room with Who’ll Pro.", href }]);
+    expect(await alerts()).toMatchObject([{ text: "Maya is waiting to join Weekend crew. Any member can unlock the group with Who’ll Pro.", href }]);
     const pushes: { body: string; href: string }[] = [];
     await deliverOutbox(db, { email: async () => {}, push: async (devices, push) => {
       pushes.push(push);
@@ -319,7 +320,82 @@ describe("group size and paused groups", () => {
     await expect(joinWithCallInvite(db, u.Eve, token, "Eve", "yes", ip(), T0)).resolves.toEqual({ waiting: groupId });
 
     const view = await groupForMember(db, u.Bo, groupId, T0);
-    expect(view.plan).toMatchObject({ memberCount: 4, limit: 4, payerName: "Ada", payerIsMe: false, frozen: false, canAddMember: false });
+    expect(view.plan).toMatchObject({ memberCount: 4, limit: 4, hasPro: false, frozen: false, canAddMember: false });
+  });
+
+  it("automatically covers current and future groups for a non-admin, without sharing roles or billing", async () => {
+    const { u, groupId, invite } = await four();
+    const second = await createGroup(db, u.Dee, { name: "Another group", displayName: "Dee", timeZone: "UTC" }, T0);
+    const otherLink = (await groupForMember(db, u.Dee, second, T0)).inviteToken!;
+    await joinGroup(db, u.Eve, invite, "Eve", ip(), T0);
+    await buy(u.Bo, T0, at(30));
+    const host = await groupForMember(db, u.Ada, groupId, T0);
+    const friend = await groupForMember(db, u.Bo, groupId, T0);
+    expect(host.plan).toMatchObject({ memberCount: 5, hasPro: true, limit: 20, frozen: false });
+    expect(friend.plan).toEqual(host.plan);
+    expect(host.me.role).toBe("admin");
+    expect(host.inviteToken).toBe(invite);
+    expect(friend.me.role).toBe("member");
+    expect(friend.inviteToken).toBeNull();
+    await expect(resetInvite(db, u.Bo, groupId)).rejects.toThrow(/admin/);
+    await expect(removeMember(db, u.Bo, groupId, u.Dee.id, T0)).rejects.toThrow(/admin/);
+    expect(await hasPro(db, u.Ada.id, T0)).toBe(false);
+    expect(await myJoinRequests(db, u.Eve)).toHaveLength(0);
+    expect((await groupPlan(db, second, T0)).hasPro).toBe(false);
+    await joinGroup(db, u.Bo, otherLink, "Bo", ip(), T0);
+    expect((await groupPlan(db, second, T0)).hasPro).toBe(true);
+    await leaveGroup(db, u.Bo, second, at(1));
+    expect((await groupPlan(db, second, at(1))).hasPro).toBe(false);
+    expect((await groupPlan(db, groupId, at(1))).hasPro).toBe(true);
+  });
+
+  it("counts multiple plans once and retains coverage until the last Pro member leaves", async () => {
+    const { u, groupId, invite } = await four();
+    await buy(u.Bo, T0, at(7));
+    await buy(u.Bo, T0, at(10));
+    await buy(u.Dee, T0, at(30));
+    expect((await groupPlan(db, groupId, T0)).memberCount).toBe(4);
+    await joinGroup(db, u.Eve, invite, "Eve", ip(), T0);
+    await joinGroup(db, u.Fay, invite, "Fay", ip(), T0);
+    expect(await groupPlan(db, groupId, at(10))).toMatchObject({ memberCount: 6, hasPro: true, frozen: false });
+    await newCall(u.Eve, groupId, at(10));
+    await leaveGroup(db, u.Dee, groupId, at(11));
+    expect(await groupPlan(db, groupId, at(11))).toMatchObject({ memberCount: 5, hasPro: false, frozen: true });
+    expect(await hasPro(db, u.Dee.id, at(11))).toBe(true);
+    await expect(newCall(u.Eve, groupId, at(11))).rejects.toThrow(/predictions are safe/);
+    await leaveGroup(db, u.Fay, groupId, at(12));
+    await newCall(u.Ada, groupId, at(12));
+  });
+
+  it("honors a friend's trial, cancellation, grace, refund and removal without relying on the admin", async () => {
+    const { u, groupId, invite } = await four();
+    await joinGroup(db, u.Eve, invite, "Eve", ip(), T0);
+    const t = transaction(u.Cem, { offerType: 1, expiresDate: at(7).getTime() });
+    await handleNotification(db, notification("SUBSCRIBED", t, { autoRenewStatus: 0 }), T0, opts);
+    expect(await groupPlan(db, groupId, at(6))).toMatchObject({ memberCount: 5, hasPro: true });
+    expect((await groupPlan(db, groupId, at(7))).frozen).toBe(true);
+    await handleNotification(db, notification("DID_FAIL_TO_RENEW", t, { gracePeriodExpiresDate: at(9).getTime() }), at(7), opts);
+    expect((await groupPlan(db, groupId, at(8))).hasPro).toBe(true);
+    expect((await groupPlan(db, groupId, at(9))).hasPro).toBe(false);
+    await handleNotification(db, notification("REFUND", { ...t, revocationDate: at(8).getTime() }), at(8), opts);
+    expect((await groupPlan(db, groupId, at(8))).hasPro).toBe(false);
+    await buy(u.Cem, at(9), at(39));
+    await joinGroup(db, u.Fay, invite, "Fay", ip(), at(9));
+    await removeMember(db, u.Ada, groupId, u.Cem.id, at(10));
+    expect(await groupPlan(db, groupId, at(10))).toMatchObject({ hasPro: false, memberCount: 5, frozen: true });
+    await expect(joinGroup(db, u.Cem, invite, "Cem", ip(), at(10))).rejects.toThrow(/removed/);
+  });
+
+  it("activates coverage on a member's restore and moves it away with the subscription", async () => {
+    const { u, groupId, invite } = await four();
+    const transactions = [jws(transaction(u.Fay))];
+    await syncFromApp(db, u.Fay, { transactions }, T0, opts);
+    await joinGroup(db, u.Eve, invite, "Eve", ip(), T0);
+    expect((await groupPlan(db, groupId, T0)).hasPro).toBe(false);
+    await syncFromApp(db, u.Bo, { transactions, restore: true }, T0, opts);
+    expect(await groupPlan(db, groupId, T0)).toMatchObject({ memberCount: 5, hasPro: true });
+    await syncFromApp(db, u.Fay, { transactions, restore: true }, at(1), opts);
+    expect((await groupPlan(db, groupId, at(1))).frozen).toBe(true);
   });
 
   it("lets the group grow once its creator has Pro, whoever sends the invite", async () => {
@@ -340,14 +416,18 @@ describe("group size and paused groups", () => {
 
     const later = at(30.5);
     expect((await groupPlan(db, groupId, later)).frozen).toBe(true);
-    await expect(newCall(u.Bo, groupId, later)).rejects.toThrow("Your predictions are safe. Keep playing and discover your 2027 results together. Ada can renew Who’ll Pro to create new questions or invite more friends.");
-    await expect(newCall(u.Ada, groupId, later)).rejects.toThrow("Your predictions are safe. Keep playing and discover your 2027 results together. Renew Who’ll Pro to create new questions or invite more friends.");
+    const message = "Your predictions are safe. Keep playing and discover your 2027 results together. Anyone in this group can unlock new questions and invites with Who’ll Pro.";
+    for (const member of [u.Bo, u.Ada]) await expect(newCall(member, groupId, later)).rejects.toThrow(message);
     await expect(joinGroup(db, u.Fay, invite, "Fay", ip(), later)).resolves.toEqual({ waiting: groupId });
     await pick(db, u.Cem, open, "yes", later); // open calls still take picks
     expect((await groupForMember(db, u.Eve, groupId, later)).members).toHaveLength(5); // nobody removed
 
-    await buy(u.Ada, at(32), at(62));
+    // A friend can restart the group without becoming admin or renewing the creator's subscription.
+    await buy(u.Cem, at(32), at(62));
     expect(await groupPlan(db, groupId, at(32))).toMatchObject({ frozen: false, memberCount: 6 });
+    expect((await groupForMember(db, u.Cem, groupId, at(32))).me.role).toBe("member");
+    expect((await groupForMember(db, u.Ada, groupId, at(32))).me.role).toBe("admin");
+    expect(await hasPro(db, u.Ada.id, at(32))).toBe(false);
     await newCall(u.Bo, groupId, at(32));
   });
 
@@ -386,8 +466,8 @@ describe("group size and paused groups", () => {
 
   it("looks to the admin's Pro once the creator has left", async () => {
     const { u, groupId, invite } = await four();
-    await leaveGroup(db, u.Ada, groupId, T0); // Bo becomes admin
-    expect((await groupPlan(db, groupId, T0)).payerName).toBe("Bo");
+    await leaveGroup(db, u.Ada, groupId, T0);
+    expect((await groupPlan(db, groupId, T0)).hasPro).toBe(false);
     await buy(u.Bo, T0, at(30));
     await joinGroup(db, u.Eve, invite, "Eve", ip(), T0);
     await joinGroup(db, u.Fay, invite, "Fay", ip(), T0);
