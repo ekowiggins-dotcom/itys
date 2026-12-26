@@ -16,6 +16,7 @@
  */
 import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
+import { renewalMessage, renewalTitle } from "@/lib/pro-renewal";
 import type { User } from "./auth";
 import { groups, members, subscriptions, users } from "./db/schema";
 import type { Db, Tx } from "./db/types";
@@ -141,7 +142,7 @@ export async function assertCanAddMember(tx: Tx, groupId: string, now: Date) {
   }
   if (plan.payerHasPro) throw new AppError("conflict", `This group is full (${plan.limit} people).`);
   if (plan.frozen) {
-    throw new AppError("conflict", "This group is paused until whoever made it renews Who’ll Pro, so nobody new can join for now.");
+    throw new AppError("conflict", "The host can renew Who’ll Pro to make room for you.");
   }
   throw new AppError(
     "conflict",
@@ -153,10 +154,8 @@ export async function assertCanAddMember(tx: Tx, groupId: string, now: Date) {
 export async function assertNotFrozen(tx: Tx, user: User, groupId: string, now: Date) {
   const plan = await groupPlan(tx, groupId, now);
   if (!plan.frozen) return;
-  if (plan.payerId === user.id) {
-    throw new AppError("forbidden", "Your Who’ll Pro has ended, so this group is paused. Renew it in Settings to make new calls.");
-  }
-  throw new AppError("forbidden", `This group is paused until ${plan.payerName ?? "the admin"} renews Who’ll Pro. Open calls carry on as usual.`);
+  const payer = plan.payerId === user.id ? undefined : plan.payerName ?? "The host";
+  throw new AppError("forbidden", `${renewalTitle} ${renewalMessage(now, payer)}`);
 }
 
 // ---------------------------------------------------------------------------------------------------------------

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { renewalMessage, renewalTitle } from "@/lib/pro-renewal";
 import type { GroupView } from "@/server/groups";
 
 /**
@@ -10,9 +11,8 @@ export function PlanNotice({ plan, place }: { plan: GroupView["plan"]; place: "c
     return (
       <div className="card banner" role="status">
         <p style={{ margin: 0 }}>
-          <strong>{plan.payerIsMe ? "Paused until you renew Who’ll Pro." : `Paused until ${plan.payerName ?? "the admin"} renews Who’ll Pro.`}</strong>{" "}
-          This group has {plan.memberCount} people and free groups have up to {plan.freeMembers}. Open calls carry on as usual;
-          new calls and new people wait until then. Nobody is removed and nothing is deleted.
+          <strong>{renewalTitle}</strong><br />
+          {renewalMessage(new Date(), plan.payerIsMe ? undefined : plan.payerName ?? "The host")}
         </p>
         {plan.payerIsMe && (
           <p style={{ marginBottom: 0 }}>

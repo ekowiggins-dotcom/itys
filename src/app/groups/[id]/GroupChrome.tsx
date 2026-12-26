@@ -49,14 +49,13 @@ export function GroupChrome({
   members,
   turnCount,
   season,
-  paused,
+  renewalNotice,
 }: {
   groupId: string;
   members: { userId: string; displayName: string }[];
   turnCount: number;
   season: NewYearSeason | null;
-  /** Set when the group is paused (its creator's Who'll Pro ended): "Ada renews" / "you renew". */
-  paused: string | null;
+  renewalNotice: React.ReactElement | null;
 }) {
   const path = usePathname();
   const [open, setOpen] = useState(false);
@@ -91,21 +90,11 @@ export function GroupChrome({
       </button>
       )}
       <Sheet title="New call" open={open} onClose={() => setOpen(false)}>
-        {paused ? (
-          <p>
-            This group is paused until {paused} Who’ll Pro, so new calls wait until then. Open calls carry on as usual.
-            {paused === "you renew" && (
-              <>
-                {" "}
-                <Link href="/settings/subscription">Renew Who’ll Pro →</Link>
-              </>
-            )}
-          </p>
-        ) : (
+        {renewalNotice ?? (
           <NewCallForm groupId={groupId} members={members} onDone={done} />
         )}
       </Sheet>
-      {season && !paused && (
+      {season && !renewalNotice && (
         <Sheet title={`Our ${season.year} list`} open={listOpen} onClose={() => setListOpen(false)}>
           <CallListForm friends={members} season={season} groupId={groupId} onDone={done} />
         </Sheet>

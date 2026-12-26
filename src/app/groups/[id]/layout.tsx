@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Faces } from "../../components/Avatar";
 import { pendingFriends } from "../FriendQuestion";
 import { MyName } from "./MyName";
+import { PlanNotice } from "./PlanNotice";
 import { GroupChrome } from "./GroupChrome";
 import { loadCalls, loadGroup } from "./data";
 import { GROUP_COLORS } from "@/lib/faces";
@@ -54,7 +55,7 @@ export default async function GroupLayout({ children, params }: LayoutProps<"/gr
         members={[...group.members.filter((m) => m.userId !== user.id).map((m) => ({ userId: m.userId, displayName: m.displayName })), ...pendingFriends(group.pendingNames)]}
         turnCount={turn}
         season={newYearSeason(new Date())}
-        paused={group.plan.frozen ? (group.plan.payerIsMe ? "you renew" : `${group.plan.payerName ?? "the admin"} renews`) : null}
+        renewalNotice={group.plan.frozen ? <PlanNotice plan={group.plan} place="calls" /> : null}
       />
     </div>
   );

@@ -1,5 +1,5 @@
-import { test } from "@playwright/test";
-import { audit, AUTH_FILE, openGroup } from "./helpers";
+import { expect, test } from "@playwright/test";
+import { audit, AUTH_FILE, openGroup, signIn } from "./helpers";
 
 const WIDTHS = [320, 390];
 const SCHEMES = ["light", "dark"] as const;
@@ -37,10 +37,33 @@ const signedIn: Screen[] = [
     open: async (p) => {
       await openGroup(p, "Five-a-side");
       await p.getByRole("button", { name: "New call" }).click();
-      await p.getByText("This group is paused until Bo renews").waitFor();
+      const sheet = p.getByRole("dialog", { name: "New call" });
+      await expect(sheet).toContainText("Your predictions are safe.");
+      await expect(sheet).toContainText("Bo can renew Who’ll Pro to create new questions or invite more friends.");
+      await expect(sheet.getByRole("link", { name: /Renew Who’ll Pro/ })).toHaveCount(0);
     },
   },
 ];
+
+test("the host sees the same renewal message on both tabs, in New call and in settings", async ({ page }) => {
+  await signIn(page, "bo@example.com");
+  const group = await openGroup(page, "Five-a-side");
+  const check = async () => {
+    await expect(page.getByText("Your predictions are safe.", { exact: true })).toBeVisible();
+    await expect(page.getByText(/Keep playing and discover your \d{4} results together\. Renew Who’ll Pro to create new questions or invite more friends\./)).toBeVisible();
+    await expect(page.getByText(/group is paused|paused until/i)).toHaveCount(0);
+  };
+  await check();
+  await page.getByRole("button", { name: "New call" }).click();
+  const sheet = page.getByRole("dialog", { name: "New call" });
+  await expect(sheet).toContainText("Your predictions are safe.");
+  await expect(sheet.getByRole("link", { name: /Renew Who’ll Pro/ })).toHaveAttribute("href", "/settings/subscription");
+  await page.goto(group + "/group");
+  await check();
+  await page.getByRole("link", { name: /Renew Who’ll Pro/ }).click();
+  await expect(page).toHaveURL(/\/settings\/subscription$/);
+  await check();
+});
 
 const signedOut: Screen[] = [
   { name: "landing", open: async (p) => void (await p.goto("/")) },

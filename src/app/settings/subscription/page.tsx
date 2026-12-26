@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { renewalMessage, renewalTitle } from "@/lib/pro-renewal";
 import { ProOffer } from "./ProOffer";
 import { getDb } from "@/server/db";
 import { myGroups } from "@/server/groups";
@@ -49,7 +50,7 @@ export default async function Subscription() {
         ) : status.expiresAt ? (
           <p>
             <strong>Your Pro {status.revoked ? "was refunded" : `ended on ${day(status.expiresAt)}`}.</strong>{" "}
-            {paused.length > 0 ? "Your bigger groups are paused until you subscribe again." : "You can subscribe again any time."}
+            {paused.length === 0 && "You can subscribe again any time."}
           </p>
         ) : (
           <p>
@@ -57,10 +58,11 @@ export default async function Subscription() {
           </p>
         )}
         {paused.length > 0 && (
-          <p className="small">
-            Paused: {paused.map((g) => g.name).join(", ")}. Open calls carry on, but nobody can make new calls or join
-            until you renew. Nothing is deleted.
-          </p>
+          <div>
+            <p className="small muted">{paused.map((g) => g.name).join(", ")}</p>
+            <strong>{renewalTitle}</strong><br />
+            {renewalMessage(now)}
+          </div>
         )}
         <ProOffer userId={user.id} productIds={proProductIds()} active={status.active} />
       </div>
