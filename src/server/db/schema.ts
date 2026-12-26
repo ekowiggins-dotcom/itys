@@ -481,10 +481,16 @@ export const rateLimits = pgTable(
   (t) => [primaryKey({ columns: [t.key, t.windowStart] }), index("rate_limits_window").on(t.windowStart)],
 );
 
+/** Operator-granted account access, independent of purchases and renewals. */
+export const complimentaryPro = pgTable("complimentary_pro", {
+  userId: uuid("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+  grantedAt: ts("granted_at").notNull().defaultNow(),
+});
+
 /**
  * Who'll Pro: an auto-renewable App Store subscription. One row per subscription (Apple's original transaction id),
  * kept up to date from the app (StoreKit 2 signed transactions) and App Store Server Notifications.
- * Someone has Pro while a row of theirs is not revoked and its expiry (or billing grace period) is in the future.
+ * A subscription covers Pro while its row is not revoked and its expiry (or billing grace period) is in the future.
  */
 export const subscriptions = pgTable(
   "subscriptions",

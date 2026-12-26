@@ -132,6 +132,8 @@ await db.update(schema.subscriptions).set({ expiresAt: ago(24) }).where(eq(schem
 
 // Separate from the demo group so expiry and free-limit screens still exercise their own states.
 if (process.env.E2E_SIGN_IN === "1") {
+  const comp = await user("complimentary@example.com", "Zoe");
+  await db.insert(schema.complimentaryPro).values({ userId: comp.id, grantedAt: ago(24) }).onConflictDoNothing();
   const member = await user("pro-member@example.com", "Maya");
   await db.insert(schema.subscriptions).values({
     originalTransactionId: "seed-member", transactionId: "seed-member", userId: member.id,

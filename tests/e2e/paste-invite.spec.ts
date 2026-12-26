@@ -158,3 +158,16 @@ test("a friend who already has Pro unlocks the group while the host keeps the ad
   await friend.close();
   await host.close();
 });
+
+test("complimentary access has no trial, renewal, or payment prompts", async ({ browser }) => {
+  const page = await browser.newPage({ userAgent: APP_USER_AGENT, viewport: { width: 320, height: 700 } });
+  await signIn(page, "complimentary@example.com", "/settings");
+  await expect(page.getByText(/Complimentary Pro unlocks every group/)).toBeVisible();
+  await expect(page.getByText(/cancel it first/)).toHaveCount(0);
+  await page.getByRole("link", { name: "Your Pro access" }).click();
+  await expect(page.getByText("Complimentary Pro is on.")).toBeVisible();
+  await expect(page.getByText(/no expiry date or recurring charge/)).toBeVisible();
+  await expect(page.locator(".pro-offer")).toHaveCount(0);
+  await expect(page.getByText(/You don’t have a personal subscription/)).toHaveCount(0);
+  await page.close();
+});

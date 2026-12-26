@@ -3,7 +3,8 @@
  *
  * - Groups of up to 4 active members are free (`groups.free_members`; groups made before Pro keep the size they
  *   had then). One active member with Pro covers the whole group, regardless of role.
- * - A subscription covers every group its owner belongs to. Billing and admin rights stay separate.
+ * - Subscriptions and complimentary access each cover every group their owner belongs to.
+ *   Billing and admin rights stay separate.
  * - If no active member has Pro and the group exceeds its free size, the group is paused ("frozen"):
  *   no new calls or members. Open calls carry on (picks, settling, disputes) and everyone stays.
  * - Points stay free: Pro only changes how many people a group can have.
@@ -12,11 +13,11 @@
  * after a purchase or restore, and Apple sends App Store Server Notifications v2 for renewals, expiry, billing
  * problems, refunds and revocation. The app sets `appAccountToken` to the buyer's user id, which links them.
  */
-import { and, countDistinct, desc, eq, gt, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
+import { and, countDistinct, desc, eq, gt, inArray, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { renewalMessage, renewalTitle } from "@/lib/pro-renewal";
 import type { User } from "./auth";
-import { groups, members, subscriptions, users } from "./db/schema";
+import { complimentaryPro, groups, members, subscriptions, users } from "./db/schema";
 import type { Db, Tx } from "./db/types";
 import { AppError } from "./errors";
 import {
@@ -48,6 +49,8 @@ const bundleId = () => process.env.IOS_BUNDLE_ID ?? "app.wholl.ios";
 
 export type ProStatus = {
   active: boolean;
+  complimentary: boolean;
+  subscriptionActive: boolean;
   productId: string | null;
   /** End of the current period (or of the last one, if it has ended). */
   expiresAt: Date | null;
@@ -65,16 +68,28 @@ const activeAt = (now: Date) => sql<boolean>`${and(
   or(gt(subscriptions.expiresAt, now), and(isNotNull(subscriptions.graceUntil), gt(subscriptions.graceUntil, now))),
 )}`;
 
-/** The person's Pro status: their active subscription if they have one, else the one that ended last. */
+const grantFor = (userId: typeof users.id | typeof members.userId, now: Date) =>
+  and(eq(complimentaryPro.userId, userId), lte(complimentaryPro.grantedAt, now));
+
+/** Keep any Apple billing details visible to the owner alongside complimentary access. */
 export async function proStatus(db: Db | Tx, userId: string, now = new Date()): Promise<ProStatus> {
   const active = activeAt(now);
-  const [row] = await db.select({ subscription: subscriptions, active }).from(subscriptions)
-    .where(eq(subscriptions.userId, userId)).orderBy(desc(active), desc(subscriptions.expiresAt)).limit(1);
-  if (!row) return { active: false, productId: null, expiresAt: null, autoRenew: false, inTrial: false, graceUntil: null, revoked: false };
+  const [row] = await db.select({ subscription: subscriptions, active, grant: complimentaryPro.userId })
+    .from(users)
+    .leftJoin(complimentaryPro, grantFor(users.id, now))
+    .leftJoin(subscriptions, eq(subscriptions.userId, users.id))
+    .where(eq(users.id, userId)).orderBy(desc(active), desc(subscriptions.expiresAt)).limit(1);
+  const complimentary = !!row?.grant;
+  if (!row?.subscription) {
+    return { active: complimentary, complimentary, subscriptionActive: false, productId: null, expiresAt: null,
+      autoRenew: false, inTrial: false, graceUntil: null, revoked: false };
+  }
   const s = row.subscription;
   const inGrace = !!s.graceUntil && s.graceUntil > now && s.expiresAt <= now;
   return {
-    active: row.active,
+    active: complimentary || row.active,
+    complimentary,
+    subscriptionActive: row.active,
     productId: s.productId,
     expiresAt: s.expiresAt,
     autoRenew: s.autoRenew,
@@ -110,9 +125,10 @@ export async function groupPlans(db: Db | Tx, ids: string[], now: Date) {
     freeMembers: groups.freeMembers,
     memberCount: countDistinct(members.userId),
     hasAdmin: sql<boolean>`count(*) filter (where ${members.role} = 'admin') > 0`,
-    hasPro: sql<boolean>`count(${subscriptions.userId}) > 0`,
+    hasPro: sql<boolean>`count(${subscriptions.userId}) > 0 or count(${complimentaryPro.userId}) > 0`,
   }).from(groups)
     .leftJoin(members, and(eq(members.groupId, groups.id), isNull(members.leftAt), isNull(members.bannedAt)))
+    .leftJoin(complimentaryPro, grantFor(members.userId, now))
     .leftJoin(subscriptions, and(eq(subscriptions.userId, members.userId), activeAt(now)))
     .where(inArray(groups.id, ids)).groupBy(groups.id, groups.freeMembers);
 

@@ -5,7 +5,7 @@ import { eq } from "drizzle-orm";
 import type { User } from "@/server/auth";
 import { callInvitePreview, createCallInvite, joinWithCallInvite } from "@/server/call-invites";
 import { createCall, pick } from "@/server/calls";
-import { groups, subscriptions } from "@/server/db/schema";
+import { complimentaryPro, groups, subscriptions } from "@/server/db/schema";
 import type { Db } from "@/server/db/types";
 import { callsForMember } from "@/server/call-views";
 import { startWithCallList } from "@/server/call-lists";
@@ -208,6 +208,52 @@ describe("group size and paused groups", () => {
     syncFromApp(db, user, { transactions: [jws(transaction(user, { purchaseDate: now.getTime(), expiresDate: expires.getTime(), signedDate: now.getTime() }))] }, now, opts);
   const newCall = (user: User, groupId: string, now: Date) =>
     createCall(db, user, groupId, { text: "Will it snow this week?", kind: "yes_no", lockAt: new Date(now.getTime() + 2 * DAY), eventAt: new Date(now.getTime() + 3 * DAY) }, now);
+
+  it("accepts seven named friends with complimentary Pro and keeps other accounts free", async () => {
+    const { user: host } = await signUp(db, "Host");
+    const { user: other } = await signUp(db, "Host");
+    const names = ["One", "Two", "Three", "Four", "Five", "Six", "Seven"];
+    const profile = { name: "Night", displayName: "Host", timeZone: "UTC" };
+    const id = await createGroup(db, host, { ...profile, names }, T0);
+    const otherId = await createGroup(db, other, profile, T0);
+    const invite = (await groupForMember(db, host, id, T0)).inviteToken!;
+    await db.insert(complimentaryPro).values({ userId: host.id, grantedAt: at(1) });
+    expect(await hasPro(db, host.id, T0)).toBe(false);
+    expect((await groupPlan(db, id, T0)).limit).toBe(4);
+    expect(await syncFromApp(db, host, { transactions: [] }, at(2))).toMatchObject({
+      active: true, complimentary: true, subscriptionActive: false, productId: null, expiresAt: null, autoRenew: false, inTrial: false,
+    });
+    expect(await db.select().from(subscriptions).where(eq(subscriptions.userId, host.id))).toHaveLength(0);
+    expect(await hasPro(db, other.id, at(2))).toBe(false);
+    expect((await groupPlan(db, otherId, at(2))).limit).toBe(4);
+    for (const name of names) {
+      const { user } = await signUp(db, name);
+      const preview = await invitePreview(db, invite, ip(), user, at(2));
+      const place = preview!.choices!.names.find(p => p.name === name)!;
+      expect(await claimInvite(db, user, invite, place.id, ip(), at(2))).toBe(id);
+      expect(await hasPro(db, user.id, at(2))).toBe(false);
+    }
+    const view = await groupForMember(db, host, id, at(400));
+    expect(view.plan).toMatchObject({ hasPro: true, limit: 20, memberCount: 8, frozen: false });
+    expect(view.me.role).toBe("admin");
+    await newCall(host, id, at(400));
+    await db.delete(complimentaryPro).where(eq(complimentaryPro.userId, host.id));
+    expect(await hasPro(db, host.id, at(401))).toBe(false);
+    expect(await groupPlan(db, id, at(401))).toMatchObject({ hasPro: false, memberCount: 8, limit: 4, frozen: true });
+  });
+
+  it("preserves Apple billing and covers only active memberships independently of Apple expiry", async () => {
+    const { u, groupId } = await four();
+    await db.insert(complimentaryPro).values({ userId: u.Bo.id, grantedAt: T0 });
+    const paid = await buy(u.Bo, at(1), at(31));
+    expect(paid).toMatchObject({ active: true, complimentary: true, subscriptionActive: true, expiresAt: at(31) });
+    expect(await groupPlan(db, groupId, at(2))).toMatchObject({ hasPro: true, memberCount: 4 });
+    expect(await proStatus(db, u.Bo.id, at(32))).toMatchObject({ active: true, complimentary: true, subscriptionActive: false });
+    expect((await groupPlan(db, groupId, at(32))).hasPro).toBe(true);
+    await leaveGroup(db, u.Bo, groupId, at(33));
+    expect((await groupPlan(db, groupId, at(33))).hasPro).toBe(false);
+    expect(await hasPro(db, u.Bo.id, at(33))).toBe(true);
+  });
 
   async function listedFour() {
     const { user: host, sessionToken } = await signUp(db, "Ada");
