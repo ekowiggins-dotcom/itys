@@ -340,8 +340,8 @@ describe("group size and paused groups", () => {
 
     const later = at(30.5);
     expect((await groupPlan(db, groupId, later)).frozen).toBe(true);
-    await expect(newCall(u.Bo, groupId, later)).rejects.toThrow(/paused until Ada renews/);
-    await expect(newCall(u.Ada, groupId, later)).rejects.toThrow(/Your Who.ll Pro has ended/);
+    await expect(newCall(u.Bo, groupId, later)).rejects.toThrow("Your predictions are safe. Keep playing and discover your 2027 results together. Ada can renew Who’ll Pro to create new questions or invite more friends.");
+    await expect(newCall(u.Ada, groupId, later)).rejects.toThrow("Your predictions are safe. Keep playing and discover your 2027 results together. Renew Who’ll Pro to create new questions or invite more friends.");
     await expect(joinGroup(db, u.Fay, invite, "Fay", ip(), later)).resolves.toEqual({ waiting: groupId });
     await pick(db, u.Cem, open, "yes", later); // open calls still take picks
     expect((await groupForMember(db, u.Eve, groupId, later)).members).toHaveLength(5); // nobody removed
