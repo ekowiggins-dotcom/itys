@@ -32,13 +32,21 @@ export default async function Subscription() {
       <h1>Who’ll Pro</h1>
       <p>
         Free groups have up to {FREE_MEMBERS} people. One member with Pro unlocks up to {MAX_WITH_PRO} places for everyone.
-        Your subscription covers every group you’re in, including groups you join later. The admin stays the same.
+        Pro covers every group you’re in, including groups you join later. The admin stays the same.
       </p>
 
       <div className="card stack">
-        {status.active ? (
+        {status.complimentary && (
           <p>
-            <strong>Pro is on.</strong>{" "}
+            <strong>Complimentary Pro is on.</strong>{" "}
+            {status.subscriptionActive
+              ? "Your App Store subscription is separate. You can manage it below."
+              : "Your access is free, with no expiry date or recurring charge."}
+          </p>
+        )}
+        {status.subscriptionActive ? (
+          <p>
+            <strong>{status.complimentary ? "App Store subscription" : "Pro is on."}</strong>{" "}
             {status.graceUntil
               ? `Apple couldn’t take your last payment and is trying again until ${day(status.graceUntil)}. Check your payment method in your iPhone’s Settings.`
               : status.inTrial
@@ -47,7 +55,7 @@ export default async function Subscription() {
                   ? `It renews on ${day(status.expiresAt!)}.`
                   : `It ends on ${day(status.expiresAt!)} and won’t renew.`}
           </p>
-        ) : status.expiresAt ? (
+        ) : status.complimentary ? null : status.expiresAt ? (
           <p>
             <strong>Your Pro {status.revoked ? "was refunded" : `ended on ${day(status.expiresAt)}`}.</strong>{" "}
             {paused.length === 0 && "You can subscribe again any time."}
@@ -71,7 +79,9 @@ export default async function Subscription() {
             {renewalMessage(now)}
           </div>
         )}
-        <ProOffer userId={user.id} productIds={proProductIds()} active={status.active} />
+        {(!status.complimentary || status.subscriptionActive) && (
+          <ProOffer userId={user.id} productIds={proProductIds()} active={status.subscriptionActive} />
+        )}
       </div>
     </>
   );

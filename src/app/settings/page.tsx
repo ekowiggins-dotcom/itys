@@ -22,11 +22,11 @@ export default async function Settings() {
         <div className="card">
           <p className="small" style={{ marginTop: 0 }}>
             {pro.active
-              ? `Your Pro subscription unlocks every group you’re in for up to ${MAX_WITH_PRO} people.`
+              ? `${pro.complimentary ? "Complimentary Pro" : "Your Pro subscription"} unlocks every group you’re in for up to ${MAX_WITH_PRO} people.`
               : `Free groups have up to ${FREE_MEMBERS} people. Any member with Pro unlocks the group for up to ${MAX_WITH_PRO}.`}
           </p>
           <Link href="/settings/subscription" className="btn secondary">
-            {pro.active ? "Your subscription" : "See Who’ll Pro"}
+            {pro.complimentary ? "Your Pro access" : pro.active ? "Your subscription" : "See Who’ll Pro"}
           </Link>
         </div>
       </ProGate>
@@ -78,7 +78,7 @@ export default async function Settings() {
           <p className="small">
             This deletes your account, your picks and points, and your name from every group, and takes down calls about
             you. Calls you wrote stay for your friends, shown as by &quot;Former member&quot;. It can&apos;t be undone.
-            {pro.active && " Deleting your account doesn’t cancel Who’ll Pro: cancel it first in your iPhone’s Settings → your name → Subscriptions."}
+            {pro.subscriptionActive && " Deleting your account doesn’t cancel Who’ll Pro: cancel it first in your iPhone’s Settings → your name → Subscriptions."}
           </p>
           <label htmlFor="confirm">Type &quot;delete&quot; to confirm</label>
           <input id="confirm" type="text" name="confirm" autoComplete="off" required />
