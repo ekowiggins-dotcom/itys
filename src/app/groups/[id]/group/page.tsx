@@ -55,13 +55,13 @@ export default async function GroupTab({ params, searchParams }: PageProps<"/gro
       {isAdmin && !group.namedInvites && (!group.plan.canAddMember || waiting.length > 0) && <RequestRefresh />}
       {inviting && <SetupSteps step={3} />}
       {inviteLink && group.namedInvites && (
-        <NamedInvites groupId={id} groupName={group.name} url={inviteLink} places={await adminInvites(db, user, id)} requests={requests.filter(r => !r.readyAt)} />
+        <NamedInvites inviting={inviting} groupId={id} groupName={group.name} url={inviteLink} places={await adminInvites(db, user, id)} requests={requests.filter(r => !r.readyAt)} />
       )}
       {inviteLink && !group.namedInvites && (
         <section className="card invite-card">
-          <h2>Invite friends</h2>
-          <p className="muted small">Anyone with the link can join. Make a new link to stop the old one working.</p>
-          {inviting ? <GroupLink url={inviteLink} message={`Join ${group.name} on Who’ll and make your picks. ${inviteLink}`} />
+          <h2>{inviting ? "Your group is ready!" : "Invite friends"}</h2>
+          <p className="muted small">Anyone with the link can join. Share it only with friends.</p>
+          {inviting ? <GroupLink url={inviteLink} next={`/groups/${id}`} message={`Join ${group.name} on Who’ll and make your picks. ${inviteLink}`} />
             : <InviteShare url={inviteLink} groupName={group.name} />}
           <ActionForm action={resetInviteAction} className="row">
             <input type="hidden" name="groupId" value={group.id} />
@@ -70,7 +70,6 @@ export default async function GroupTab({ params, searchParams }: PageProps<"/gro
         </section>
       )}
 
-      {inviting && <Link className="btn secondary" href={`/groups/${id}`}>Go to questions →</Link>}
       <h2 className="section-title">
         People{" "}
         <span className="count neutral">
@@ -97,7 +96,7 @@ export default async function GroupTab({ params, searchParams }: PageProps<"/gro
             />
           ))}
         </ul>
-        <p className="muted small">Blocking hides someone&apos;s calls from you and stops them making calls about you.</p>
+        {group.members.length > 1 && <p className="muted small">Blocking hides someone&apos;s calls from you and stops them making calls about you.</p>}
       </div>
 
       {removed.length > 0 && (

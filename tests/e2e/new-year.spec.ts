@@ -276,3 +276,57 @@ test("a custom end date and a private question about an invited friend", async (
   await friendCtx.close();
   await ctx.close();
 });
+
+test("a returning host can edit the roster and switch modes without losing their New Year list", async ({ browser }, info) => {
+  test.setTimeout(95_000);
+  const ctx = await browser.newContext({
+    userAgent: APP_USER_AGENT, viewport: { width: 320, height: 680 }, colorScheme: "dark", deviceScaleFactor: 1,
+  });
+  const page = await ctx.newPage();
+  await signIn(page);
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  await expect(button("Join with invite")).toBeVisible();
+  await page.getByRole("link", { name: "Create a group", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Who’s in your group?" })).toBeVisible();
+  await expect(page.locator(".season-label")).toContainText(String(season!.year));
+  const group = page.getByLabel("Group name");
+  const friend = page.getByLabel("Friend’s name");
+  await group.fill(" A ");
+  await button("Choose questions →").click();
+  await expect(group).toBeFocused();
+  await group.fill("NewYearWithTheWholeFamilyAndFriends2027");
+  await group.press("Enter");
+  await expect(friend).toBeFocused();
+  await friend.fill("Deniz");
+  await friend.press("Enter");
+  await friend.fill(" deniz ");
+  await button("Add").click();
+  await expect(page.getByRole("alert").filter({ hasText: "taken" })).toBeVisible();
+  await friend.fill("Alex");
+  await button("Add").click();
+  await button("Remove Alex").click();
+  await expect(button("Remove Deniz")).toBeVisible();
+  await audit(page, info, "returning-host", 320);
+  await button("Choose questions →").click();
+  const extra = button("Who’ll lose their phone?");
+  await extra.click();
+  await expect(extra).toHaveAttribute("aria-pressed", "true");
+  await button("Make one call of my own instead").click();
+  await expect(page.getByRole("radiogroup", { name: "Picks close" }).getByRole("radio", { checked: true })).toHaveCount(1);
+  await button("← Back to question list").click();
+  await expect(extra).toHaveAttribute("aria-pressed", "true");
+  await button("← Edit group").click();
+  await expect(button("Remove Deniz")).toBeVisible();
+  await button("Choose questions →").click();
+  await expect(extra).toHaveAttribute("aria-pressed", "true");
+  await audit(page, info, "returning-questions", 320);
+  await button("Review questions →").click();
+  await expect(page.getByText("Who’ll lose their phone?")).toBeVisible();
+  await audit(page, info, "returning-review", 320);
+  await button("Continue to invites →").click();
+  await expect(page.getByRole("heading", { name: "Your group is ready!" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "WhatsApp" })).toBeVisible();
+  await expect(page.locator(".group-link").getByRole("link", { name: "Go to questions" })).toBeVisible();
+  await audit(page, info, "returning-invite", 320);
+  await ctx.close();
+});

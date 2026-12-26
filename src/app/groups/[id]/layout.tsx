@@ -19,7 +19,7 @@ export default async function GroupLayout({ children, params }: LayoutProps<"/gr
 
   const summary = [
     turn > 0 ? `${turn} ${turn === 1 ? "call needs" : "calls need"} you` : "You’re all caught up",
-    nextLock ? `next lock ${countdown(nextLock, new Date())}` : null,
+    nextLock ? `next deadline ${countdown(nextLock, new Date())}` : null,
   ]
     .filter(Boolean)
     .join(" · ");

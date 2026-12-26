@@ -15,7 +15,8 @@ import { FirstCall } from "./FirstCall";
 export default async function Groups({ searchParams }: PageProps<"/groups">) {
   const user = await requireUser("/groups");
   const db = await getDb();
-  const { waiting } = await searchParams;
+  const { waiting, create } = await searchParams;
+  if (create === "1") return <FirstCall returning owner={user.name ?? ""} season={newYearSeason(new Date())} />;
   // Read requests first so an approval between queries can never leave a waiting friend with neither a request nor a group.
   const [submitted, approvals, retries] = await Promise.all([myJoinRequests(db, user), pendingApprovals(db, user), myNameResets(db, user)]);
   const list = await myGroups(db, user);
@@ -27,7 +28,10 @@ export default async function Groups({ searchParams }: PageProps<"/groups">) {
   return (
     <>
       <h1>Your groups</h1>
-      <JoinWithInvite />
+      <div className="stack group-actions">
+        {!(waiting && requests.length) && <Link className="btn" href="/groups?create=1">Create a group</Link>}
+        <JoinWithInvite />
+      </div>
       {resets.map((r) => (
         <section className="card stack join-wait" key={r.groupId}>
           <h2>{r.group}</h2>
@@ -80,8 +84,8 @@ export default async function Groups({ searchParams }: PageProps<"/groups">) {
       {waiting && requests.length > 0 ? (
         <Link className="btn secondary" href="/groups">Back to groups</Link>
       ) : (
-        <>
-          <h2>Create a group</h2>
+        <details className="empty-group">
+          <summary>Create a group without questions</summary>
           <div className="card">
             <ActionForm action={createGroupAction}>
               <TimeZoneInput />
@@ -105,7 +109,7 @@ export default async function Groups({ searchParams }: PageProps<"/groups">) {
               <Submit>Create group</Submit>
             </ActionForm>
           </div>
-        </>
+        </details>
       )}
     </>
   );

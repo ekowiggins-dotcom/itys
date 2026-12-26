@@ -35,7 +35,9 @@ export function presets(now: Date) {
     ...(season?.before && !isEve ? [{ label: "New Year’s Eve", date: newYearsEve(season.year) }] : []),
     { label: "In a week", date: at(7, 12) },
   ];
-  return list.filter((p) => p.date.getTime() - now.getTime() >= 3_600_000);
+  // On Friday or Saturday two labels can represent the same noon.
+  return list.filter((p, i) => p.date.getTime() - now.getTime() >= 3_600_000
+    && list.findIndex((q) => q.date.getTime() === p.date.getTime()) === i);
 }
 
 const KINDS: { key: Kind; label: string }[] = [

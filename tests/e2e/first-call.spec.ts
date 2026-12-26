@@ -14,7 +14,14 @@ test("a newcomer makes a first call, sends it, and picks", async ({ browser }, i
   await page.getByLabel("Name").fill("Deniz");
   await page.getByRole("button", { name: "Continue" }).click();
 
-  await page.getByLabel("Group name").fill("Uni crew");
+  const groupName = page.getByLabel("Group name");
+  const paste = page.getByLabel("Paste invite link");
+  await expect(paste).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  const top = await groupName.evaluate((el) => el.getBoundingClientRect().top);
+  await groupName.fill("Uni crew");
+  await expect(paste).toBeVisible();
+  expect(await groupName.evaluate((el) => el.getBoundingClientRect().top)).toBeCloseTo(top, 0);
   await page.getByRole("button", { name: "Choose questions" }).click();
   const single = page.getByRole("button", { name: "Make one call of my own instead" });
   await expect(page.getByRole("heading", { name: "Make your first call" }).or(single)).toBeVisible();
@@ -28,6 +35,7 @@ test("a newcomer makes a first call, sends it, and picks", async ({ browser }, i
   await page.getByRole("link", { name: "Go to questions" }).click();
   await expect(page.getByRole("heading", { name: /Uni crew/ })).toBeVisible();
   await expect(page.getByText(/Picks stay secret until they close/)).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Group sections" }).getByRole("button", { name: "New call" })).toBeVisible();
   await audit(page, info, "first-call-posted", 390);
 
   // No share sheet in this browser, so the link is shown to copy.

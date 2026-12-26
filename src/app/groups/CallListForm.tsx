@@ -126,7 +126,7 @@ export function CallListForm({ season, groupId, friends: members = [], roster, o
                 <span>{row.text}{row.custom && <small>{answerLabel(row, friends)}</small>}{row.dates && <small>{dateLabel(row.dates)}</small>}</span>
               </button>
               {row.custom && (
-                <button type="button" className="link" aria-label={`Edit ${row.text}`} onClick={() => setEditor({ row })}>Edit</button>
+                <button type="button" className="link" aria-label={`Edit ${row.text}`} onClick={() => { setEditor({ row }); showTop(); }}>Edit</button>
               )}
             </div>
           ))}
@@ -157,9 +157,8 @@ export function CallListForm({ season, groupId, friends: members = [], roster, o
               <h1 className="call-list-h1">Questions for <span>{roster.groupName}</span></h1>
             </>
           )}
-          <p>
-            {hasNight ? "Use one tab or both. " : ""}Tap to <strong>add or remove questions</strong>, or write your own.
-            Set a custom end date when you write one.
+          <p className="small muted list-intro">
+            {hasNight ? "Pick from either tab or both. " : ""}Tap to <strong>add or remove questions</strong>. Write your own to set a custom end date.
           </p>
           {hasNight && (
             <div className="segmented call-list-tabs" role="tablist" aria-label="Question periods">
@@ -169,8 +168,8 @@ export function CallListForm({ season, groupId, friends: members = [], roster, o
           )}
           {hasNight && panel("night")}
           {panel("later")}
-          <div className="call-list-foot">
-            <button type="button" className="call-list-own" disabled={full} onClick={() => setEditor({})}>
+          <div className="call-list-foot list-actions">
+            <button type="button" className="call-list-own" disabled={full} onClick={() => { setEditor({}); showTop(); }}>
               + Add your own
             </button>
             <p className="muted small call-list-count" role="status">
@@ -199,7 +198,9 @@ export function CallListForm({ season, groupId, friends: members = [], roster, o
             <>
               <input type="hidden" name="groupName" value={roster.groupName} />
               <h1 className="call-list-h1">Review <span>{roster.groupName}</span></h1>
-              <p className="small muted">{names.length ? `Inviting ${names.join(", ")}. ` : ""}Your invite link is next.</p>
+              <p className="small muted list-intro">{names.length
+                ? `${names.join(", ")} can join by name. You’ll get a link to share next.`
+                : "Anyone with your link can join. You’ll get the link next."}</p>
             </>
           )}
           {chosen.some((q) => q.needsFriend) && (
