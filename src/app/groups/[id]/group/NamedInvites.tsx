@@ -1,10 +1,11 @@
+import Link from "next/link";
 import { addInviteNameAction, resetInviteAction, reviewRequestAction } from "../../../actions";
 import { ActionForm, CopyButton, Submit } from "../../../ui";
 import { InviteShare } from "../InviteShare";
 import { RequestRefresh } from "../../RequestRefresh";
 import type { adminInvites, adminJoinRequests } from "@/server/groups";
 
-export function GroupLink({ url, message }: { url: string; message: string }) {
+export function GroupLink({ url, message, next }: { url: string; message: string; next?: string }) {
   return (
     <div className="stack group-link">
       <p className="invite" aria-label="Group invite link">{url}</p>
@@ -12,11 +13,13 @@ export function GroupLink({ url, message }: { url: string; message: string }) {
         <a className="btn whatsapp" href={`https://wa.me/?text=${encodeURIComponent(message)}`} target="_blank" rel="noreferrer">WhatsApp</a>
         <CopyButton text={url} />
       </div>
+      {next && <Link className="btn invite-next" href={next}>Go to questions →</Link>}
     </div>
   );
 }
 
-export function NamedInvites({ groupId, groupName, url, places, requests }: {
+export function NamedInvites({ groupId, groupName, url, places, requests, inviting }: {
+  inviting: boolean;
   groupId: string; groupName: string; url: string;
   places: Awaited<ReturnType<typeof adminInvites>>;
   requests: Awaited<ReturnType<typeof adminJoinRequests>>;
@@ -24,9 +27,9 @@ export function NamedInvites({ groupId, groupName, url, places, requests }: {
   const message = `Join ${groupName} on Who’ll. Tap your name to join. If it’s missing, add it and I’ll approve you. ${url}`;
   return (
     <section className="card named-invites stack">
-      <h2>Invite your friends</h2>
-      <p className="small muted">Share only with friends. Anyone with this link can tap an available name to join or wait for space. You approve new names below.</p>
-      <GroupLink url={url} message={message} />
+      <h2>{inviting ? "Your group is ready!" : "Invite your friends"}</h2>
+      <p className="small muted">Share this link only with friends. They tap their name to join. You approve new names.</p>
+      <GroupLink url={url} message={message} next={inviting ? `/groups/${groupId}` : undefined} />
       <div className="name-line">
         <h3>Join requests <span className="count neutral">{requests.length}</span></h3>
         <RequestRefresh />

@@ -80,7 +80,7 @@ export function YearRound({ year, steps, start, children }: {
           <div className="card stack round-done" role="status">
             <span className="round-check" aria-hidden="true">✓</span>
             <h2>All caught up!</h2>
-            <p>{picked > 0 ? `${picked} ${year} ${picked === 1 ? "pick" : "picks"} saved. You can change your picks until they close.` : "Questions about you stay hidden."}</p>
+            <p>{picked > 0 ? `${picked} ${picked === 1 ? "pick" : "picks"} saved for ${year}. You can change each pick until it closes.` : "Questions about you stay hidden."}</p>
             <button type="button" onClick={() => change(false)}>See all calls</button>
           </div>
         ))}

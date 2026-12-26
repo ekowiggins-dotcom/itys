@@ -46,6 +46,13 @@ describe("New Year edition", () => {
     expect(moments.map((now) => list(now).some((q) => q.stage === "night"))).toEqual([true, true, true, false, false, false]);
   });
 
+  it("shows only one shortcut for each deadline, including Fridays and Saturdays", () => {
+    for (let day = 20; day <= 31; day++) {
+      const times = presets(new Date(2026, 11, day, 12)).map((p) => p.date.getTime());
+      expect(new Set(times).size).toBe(times.length);
+    }
+  });
+
   it("offers New Year's Eve as a deadline until the day itself", () => {
     const eve = (now: Date) => presets(now).some((p) => p.label === "New Year’s Eve");
     // On the day itself "Tonight" is the same time.

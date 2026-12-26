@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import Link from "next/link";
 import { PasteInvite } from "../components/PasteInvite";
 import { firstCallAction } from "../actions";
 import { SetupSteps } from "./SetupSteps";
@@ -8,7 +9,7 @@ import { Submit, TimeZoneInput } from "../ui";
 import { NameList } from "./NameList";
 import { FriendQuestion, pendingFriends, type About } from "./FriendQuestion";
 import { CallListForm } from "./CallListForm";
-import { newYearList, type NewYearSeason } from "@/lib/season";
+import { MIN_LIST, newYearList, type NewYearSeason } from "@/lib/season";
 import { presets, toIso, toLocalInput } from "./[id]/NewCallForm";
 
 /** Yes/no calls that work before anyone else has joined. */
@@ -19,7 +20,7 @@ const STARTERS = [
   "Will the group chat plan really happen?",
 ];
 
-export function FirstCall({ season, owner }: { season: NewYearSeason | null; owner: string }) {
+export function FirstCall({ season, owner, returning = false }: { returning?: boolean; season: NewYearSeason | null; owner: string }) {
   const [groupName, setGroupName] = useState("");
   const [editing, setEditing] = useState(true);
   const [used, setUsed] = useState<string[]>([]);
@@ -30,7 +31,8 @@ export function FirstCall({ season, owner }: { season: NewYearSeason | null; own
   };
   const [state, action] = useActionState(firstCallAction, undefined);
   const [single, setSingle] = useState(false);
-  const [hasList] = useState(() => !!season && newYearList(season, new Date()).length >= 2);
+  // Only initialise the date-sensitive forms on the phone, with its local deadlines.
+  const [hasList, setHasList] = useState<boolean | null>(null);
   const [names, setNames] = useState<string[]>([]);
   const [subject, setSubject] = useState("");
   const [about, setAbout] = useState<About>("no");
@@ -44,17 +46,33 @@ export function FirstCall({ season, owner }: { season: NewYearSeason | null; own
 
   return (
     <>
-      {editing && !groupName && names.length === 0 && <PasteInvite signedIn />}
+      {editing && (returning
+        ? <Link className="setup-back" href="/groups">← Your groups</Link>
+        : <div className="setup-paste"><PasteInvite signedIn /></div>)}
       <SetupSteps step={editing ? 1 : 2} />
-      {editing && <NameList owner={owner} groupName={groupName} names={names} used={used}
-        onChange={setNames} onName={setGroupName} onNext={() => { setEditing(false); window.scrollTo(0, 0); }} />}
-      <div hidden={editing}>
-      {season && hasList && !single ? (
-        <CallListForm roster={{ names, groupName, onEdit: editGroup }} season={season}
-          onSingle={() => { setSingle(true); window.scrollTo(0, 0); }} />
-      ) : (
+      {editing && <NameList owner={owner} season={season} groupName={groupName} names={names} used={used}
+        onChange={(next) => {
+          setNames(next);
+          if (subject && !next.some((n) => subject === `reserved:${n}`)) setSubject("");
+        }}
+        onName={setGroupName} onNext={() => {
+          if (hasList === null) setHasList(!!season && newYearList(season, new Date()).length >= MIN_LIST);
+          setEditing(false);
+          window.scrollTo(0, 0);
+        }} />}
+      {season && hasList && (
+        <div hidden={editing || single}>
+          <CallListForm roster={{ names, groupName, onEdit: editGroup }} season={season}
+            onSingle={() => { setSingle(true); window.scrollTo(0, 0); }} />
+        </div>
+      )}
+      {!editing && (!hasList || single) && (
         <>
-          <button type="button" className="link" onClick={() => editGroup(names.filter((n) => subject === `reserved:${n}`))}>← Edit group</button>
+          {hasList ? (
+            <button type="button" className="link" onClick={() => { setSingle(false); window.scrollTo(0, 0); }}>← Back to question list</button>
+          ) : (
+            <button type="button" className="link" onClick={() => editGroup(names.filter((n) => subject === `reserved:${n}`))}>← Edit group</button>
+          )}
           <h1>Make your first call</h1>
           <p className="muted">
             Ask something about your friends or your plans. Everyone picks in secret, and whoever called it gets the points.
@@ -123,7 +141,6 @@ export function FirstCall({ season, owner }: { season: NewYearSeason | null; own
 
         </>
       )}
-      </div>
     </>
   );
 }
