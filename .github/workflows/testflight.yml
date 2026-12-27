@@ -2,8 +2,8 @@ name: TestFlight
 
 # Builds, signs and uploads the iOS app (with its widget) to TestFlight from a GitHub-hosted Mac.
 # Run it from Actions → TestFlight → Run workflow (or push a tag like ios-v1.0.3).
-# No Mac, certificates or registered devices needed: each run makes an Apple Distribution certificate and
-# App Store profiles through the App Store Connect API key (scripts/ci-signing.py) and signs manually.
+# Xcode manages the profiles and uses cloud signing when exporting the archive. No distribution
+# private key needs to be stored on a runner, and this workflow does not revoke certificates.
 #
 # Repository secrets: APPLE_TEAM_ID, ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8 (full .p8 contents)
 # Repository variables: API_BASE (the live site the app loads, e.g. https://your-app.up.railway.app)
@@ -103,6 +103,7 @@ jobs:
           KEY: ${{ secrets.ASC_KEY_P8 }}
           KEY_ID: ${{ secrets.ASC_KEY_ID }}
         run: |
+          umask 077
           mkdir -p "$RUNNER_TEMP/keys"
           # Rebuild a clean PEM however the key was pasted. Prints only shape checks, never the key.
           python3 - "$RUNNER_TEMP/keys/AuthKey_$KEY_ID.p8" <<'PY'
@@ -113,64 +114,25 @@ jobs:
               except Exception: pass
           body=re.sub(r'-----(BEGIN|END)[A-Z ]*-----','',raw)
           body=re.sub(r'[^A-Za-z0-9+/=]','',body)
-          print('has BEGIN line:', 'BEGIN PRIVATE KEY' in raw, '| key body length:', len(body))
           if len(body)<150: sys.exit('ASC_KEY_P8 does not look like the .p8 file contents.')
           pem='-----BEGIN PRIVATE KEY-----\n'+'\n'.join(textwrap.wrap(body,64))+'\n-----END PRIVATE KEY-----\n'
           open(sys.argv[1],'w').write(pem)
           PY
 
-      - name: Make App Store signing (certificate + profiles)
-        if: steps.cfg.outputs.signed == 'true'
-        id: sign
-        env:
-          KEY_ID: ${{ secrets.ASC_KEY_ID }}
-          ISSUER: ${{ secrets.ASC_ISSUER_ID }}
-        run: |
-          python3 -m venv "$RUNNER_TEMP/venv"
-          "$RUNNER_TEMP/venv/bin/pip" install -q pyjwt cryptography
-          "$RUNNER_TEMP/venv/bin/python" scripts/ci-signing.py setup "$RUNNER_TEMP/keys/AuthKey_$KEY_ID.p8" "$KEY_ID" "$ISSUER" \
-            "$RUNNER_TEMP/signing" "${{ github.run_id }}" "$BUNDLE_ID" "$BUNDLE_ID.widget" | tee "$RUNNER_TEMP/profiles.txt"
-          APP_PROFILE=$(grep "^$BUNDLE_ID=" "$RUNNER_TEMP/profiles.txt" | cut -d= -f2-)
-          WIDGET_PROFILE=$(grep "^$BUNDLE_ID.widget=" "$RUNNER_TEMP/profiles.txt" | cut -d= -f2-)
-          echo "app_profile=$APP_PROFILE" >> "$GITHUB_OUTPUT"
-          echo "widget_profile=$WIDGET_PROFILE" >> "$GITHUB_OUTPUT"
-
-          # A throwaway keychain holding only this run's certificate.
-          KC="$RUNNER_TEMP/signing.keychain-db"; KCPW=$(uuidgen)
-          security create-keychain -p "$KCPW" "$KC"
-          security set-keychain-settings -lut 21600 "$KC"
-          security unlock-keychain -p "$KCPW" "$KC"
-          curl -fsSL -o "$RUNNER_TEMP/wwdr.cer" https://www.apple.com/certificateauthority/AppleWWDRCAG3.cer
-          security import "$RUNNER_TEMP/wwdr.cer" -k "$KC" -T /usr/bin/codesign || true
-          security import "$RUNNER_TEMP/signing/signing.p12" -P "$(cat "$RUNNER_TEMP/signing/signing.pw")" -A -t cert -f pkcs12 -k "$KC"
-          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KCPW" "$KC" >/dev/null
-          security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
-          security find-identity -v -p codesigning "$KC"
-
-          # App Store builds use production APNs; each target gets its own profile.
-          plutil -replace aps-environment -string production ios/App/App/App.entitlements
-          python3 - "$BUNDLE_ID" "$APP_PROFILE" "$WIDGET_PROFILE" <<'PY2'
-          import re,sys
-          bid,app,widget=sys.argv[1:]
-          p='ios/App/App.xcodeproj/project.pbxproj';s=open(p).read()
-          for b,name in((bid+'.widget',widget),(bid,app)):
-              s=re.sub(r'(\n(\s*)PRODUCT_BUNDLE_IDENTIFIER = '+re.escape(b)+r';)',lambda m:m.group(1)+'\n'+m.group(2)+'PROVISIONING_PROFILE_SPECIFIER = "'+name+'";',s)
-          open(p,'w').write(s)
-          print(s.count('PROVISIONING_PROFILE_SPECIFIER'),'build configurations got a profile')
-          PY2
-
-      - name: Archive (signed)
+      - name: Archive without a runner-specific development certificate
         if: steps.cfg.outputs.signed == 'true'
         env:
           TEAM: ${{ secrets.APPLE_TEAM_ID }}
+          APP_ORIGIN: ${{ steps.cfg.outputs.origin }}
         run: |
-          set -o pipefail
+          set -eo pipefail
           xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release \
             -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/Wholl.xcarchive" \
-            DEVELOPMENT_TEAM="$TEAM" CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="Apple Distribution" \
+            DEVELOPMENT_TEAM="$TEAM" CODE_SIGN_STYLE=Automatic CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
             CURRENT_PROJECT_VERSION="${{ steps.cfg.outputs.build }}" \
-            archive | tee archive.log | grep -E "error:|ARCHIVE (SUCCEEDED|FAILED)"
+            archive 2>&1 | grep -E "error:|ARCHIVE (SUCCEEDED|FAILED)|^Provisioning profile"
           test -d "$RUNNER_TEMP/Wholl.xcarchive/Products/Applications/App.app/PlugIns/WhollWidget.appex"
+          python3 scripts/ios-entitlements.py prepare "$RUNNER_TEMP/Wholl.xcarchive/Products/Applications/App.app"
 
       - name: Check the actual archived app before upload
         if: steps.cfg.outputs.signed == 'true' && (github.event_name == 'push' || inputs.require_meta)
@@ -182,6 +144,7 @@ jobs:
       - name: Upload to TestFlight
         if: steps.cfg.outputs.signed == 'true'
         env:
+          APP_ORIGIN: ${{ steps.cfg.outputs.origin }}
           TEAM: ${{ secrets.APPLE_TEAM_ID }}
           KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ISSUER: ${{ secrets.ASC_ISSUER_ID }}
@@ -191,35 +154,25 @@ jobs:
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
           <plist version="1.0"><dict>
             <key>method</key><string>app-store-connect</string>
-            <key>destination</key><string>upload</string>
+            <key>destination</key><string>export</string>
             <key>teamID</key><string>$TEAM</string>
-            <key>signingStyle</key><string>manual</string>
-            <key>signingCertificate</key><string>Apple Distribution</string>
-            <key>provisioningProfiles</key><dict>
-              <key>$BUNDLE_ID</key><string>${{ steps.sign.outputs.app_profile }}</string>
-              <key>$BUNDLE_ID.widget</key><string>${{ steps.sign.outputs.widget_profile }}</string>
-            </dict>
+            <key>signingStyle</key><string>automatic</string>
             <key>manageAppVersionAndBuildNumber</key><false/>
           </dict></plist>
           PLIST
-          set -o pipefail
-          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/Wholl.xcarchive" \
+          set -eo pipefail
+          xcodebuild -exportArchive -allowProvisioningUpdates -archivePath "$RUNNER_TEMP/Wholl.xcarchive" \
             -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" -exportPath "$RUNNER_TEMP/export" \
             -authenticationKeyPath "$RUNNER_TEMP/keys/AuthKey_$KEY_ID.p8" \
-            -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER" | tee export.log | grep -E "error|Upload|EXPORT (SUCCEEDED|FAILED)"
+            -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER" 2>&1 | grep -E "error|Upload|EXPORT (SUCCEEDED|FAILED)"
+          IPA=$(find "$RUNNER_TEMP/export" -maxdepth 1 -name '*.ipa' -print -quit)
+          test -f "$IPA"
+          ditto -x -k "$IPA" "$RUNNER_TEMP/check-ipa"
+          python3 scripts/ios-entitlements.py verify "$RUNNER_TEMP/check-ipa/Payload/App.app"
+          export API_PRIVATE_KEYS_DIR="$RUNNER_TEMP/keys"
+          xcrun altool --upload-app -f "$IPA" -t ios --apiKey "$KEY_ID" --apiIssuer "$ISSUER"
           echo "::notice title=Uploaded::Build ${{ steps.cfg.outputs.build }} is processing in App Store Connect. It appears in TestFlight in about 10-30 minutes."
 
-      - name: Remove the API key and signing files
+      - name: Remove the API key
         if: always()
-        run: |
-          security delete-keychain "$RUNNER_TEMP/signing.keychain-db" 2>/dev/null || true
-          rm -rf "$RUNNER_TEMP/keys" "$RUNNER_TEMP/signing"
-
-      - if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: testflight-logs
-          path: |
-            archive.log
-            export.log
-          if-no-files-found: ignore
+        run: rm -f "$RUNNER_TEMP"/keys/AuthKey_*.p8

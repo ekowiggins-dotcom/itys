@@ -60,8 +60,8 @@ To point the app at your computer while developing, use `APP_ORIGIN=http://<your
 Actions → **TestFlight** → **Run workflow** (or push a tag like `ios-v1.0.1`). On a GitHub-hosted Mac with Xcode 26 it:
 
 1. Syncs the project with `API_BASE` (the live site the app loads) and runs `scripts/ios-setup.mjs`.
-2. Makes a fresh Apple Distribution certificate and App Store profiles for the app and widget through the App Store Connect API (`scripts/ci-signing.py`). The job leaves existing team certificates and profiles untouched. If Apple reports a signing limit, check the affected certificates before retrying.
-3. Archives with a timestamp build number (always higher than earlier builds) and uploads to App Store Connect.
+2. Archives without a machine-specific development certificate. Temporary ad hoc signatures carry the app and widget entitlements to Xcode for automatic cloud distribution signing at export. Keep the team key authorized for signing and App Store upload. The workflow never revokes a team certificate.
+3. Verifies the exported app and widget signatures, Apple sign-in, associated domains, production push and app groups before uploading the timestamped IPA to App Store Connect.
 
 It needs the `APPLE_TEAM_ID`, `ASC_KEY_ID`, `ASC_ISSUER_ID` and `ASC_KEY_P8` secrets and the `API_BASE` variable. It warns if the live site's `/api/health` isn't OK, because the app shows the live site.
 
@@ -81,8 +81,10 @@ On an iPhone, copy a test invite and install a clean build. Tap Paste, cancel Ap
 
 ## Meta install measurement in 1.2.1
 
-The scene asks for tracking authorization only with both iOS settings present. Meta starts after permission
-is granted. An explicit activation reports a first install and later sessions. The SDK receives no launch
+After the scene becomes active, the app waits 750 ms and checks for both iOS settings and an active
+application before requesting tracking authorization. It can retry once per foreground session if iOS
+returns no decision. Denied and restricted states never start Meta. Meta starts after permission is
+granted. An explicit activation reports a first install and later sessions. The SDK receives no launch
 URL or Who’ll account data. Advertising ID, automatic purchase logging, link and screen metadata, and
 product improvement logging are disabled. All app features work with permission denied.
 
