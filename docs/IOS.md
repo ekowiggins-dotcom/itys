@@ -60,8 +60,8 @@ To point the app at your computer while developing, use `APP_ORIGIN=http://<your
 Actions → **TestFlight** → **Run workflow** (or push a tag like `ios-v1.0.1`). On a GitHub-hosted Mac with Xcode 26 it:
 
 1. Syncs the project with `API_BASE` (the live site the app loads) and runs `scripts/ios-setup.mjs`.
-2. Uses Xcode automatic signing for the app and widget. Xcode manages provisioning profiles and requests cloud distribution signing at export. Keep the team key authorized for signing and App Store upload. The workflow never revokes a team certificate.
-3. Archives with a timestamp build number (always higher than earlier builds) and uploads to App Store Connect.
+2. Archives without a machine-specific development certificate. Temporary ad hoc signatures carry the app and widget entitlements to Xcode for automatic cloud distribution signing at export. Keep the team key authorized for signing and App Store upload. The workflow never revokes a team certificate.
+3. Verifies the exported app and widget signatures, Apple sign-in, associated domains, production push and app groups before uploading the timestamped IPA to App Store Connect.
 
 It needs the `APPLE_TEAM_ID`, `ASC_KEY_ID`, `ASC_ISSUER_ID` and `ASC_KEY_P8` secrets and the `API_BASE` variable. It warns if the live site's `/api/health` isn't OK, because the app shows the live site.
 
