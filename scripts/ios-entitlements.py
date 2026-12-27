@@ -33,7 +33,7 @@ def main(action, app_path):
         elif action == "verify":
             subprocess.run(["codesign", "--verify", "--strict", target], check=True)
             actual = plistlib.loads(subprocess.check_output(
-                ["codesign", "-d", "--entitlements", "-", target]))
+                ["codesign", "-d", "--entitlements", "-", "--xml", target]))
             if "aps-environment" in expected:
                 expected["aps-environment"] = "production"
             expected["com.apple.developer.team-identifier"] = team
