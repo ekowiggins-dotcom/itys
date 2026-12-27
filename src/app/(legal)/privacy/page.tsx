@@ -53,8 +53,8 @@ export default function Privacy() {
       <ul>
         <li>No ads inside Who’ll, and no selling your data.</li>
         <li>
-          Nothing you do in the game is shared for marketing: not your name, email, groups, calls or picks. The one
-          thing we measure is whether our own ads lead to installs (see Meta below).
+          We keep your name, email, groups, calls and picks private from advertisers. With your permission,
+          we measure installs and app opens linked to our ads (see Meta below).
         </li>
         <li>No money in the game: points can’t be bought, spent, traded or cashed out, and there are no prizes.</li>
       </ul>
@@ -82,15 +82,14 @@ export default function Privacy() {
           Who’ll Pro subscriptions.
         </li>
         <li id="meta">
-          <strong>Meta</strong> (Instagram and Facebook) shows our ads. From version 1.2, the iOS app tells Meta when
-          it is installed and opened, so we can see which ads work and show them to people likely to install. With
-          that, Meta receives basic device details (such as model, iOS version, language and time zone), your IP
-          address and a random ID made for this install. It doesn’t receive your name, email or anything from the
-          game, the app doesn’t send your device’s advertising identifier, and it never asks to track you across
-          other apps.
+          <strong>Meta</strong> shows our ads on Instagram and Facebook. Starting with iOS app version 1.2.1,
+          if you allow tracking, we share installs and app opens with Meta to measure and improve those ads.
+          Meta can match this information with activity on its services. It receives a random installation
+          identifier, IP address and device details such as model, iOS version, language and time zone.
+          We keep advertising ID collection off. You can decline and play as usual, or change your choice
+          under Settings → Privacy &amp; Security → Tracking on your iPhone.
         </li>
       </ul>
-      <p>They only process data to provide these services to us.</p>
 
       <h2>Your choices</h2>
       <ul>

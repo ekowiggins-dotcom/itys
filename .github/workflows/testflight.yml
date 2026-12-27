@@ -11,6 +11,11 @@ name: TestFlight
 # Without the secrets, the run does an unsigned Release device build and stops (checks a release build compiles).
 on:
   workflow_dispatch:
+    inputs:
+      require_meta:
+        description: "Require Meta install measurement for this upload"
+        type: boolean
+        default: true
   push:
     tags: ["ios-v*"]
 
@@ -56,6 +61,13 @@ jobs:
             echo "::notice title=TestFlight not configured::Add the APPLE_TEAM_ID, ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8 secrets and the API_BASE variable to upload. Running an unsigned Release build only."
           fi
 
+      - name: Require Meta configuration before signing
+        if: steps.cfg.outputs.signed == 'true' && (github.event_name == 'push' || inputs.require_meta)
+        env:
+          META_APP_ID: ${{ vars.META_APP_ID }}
+          META_CLIENT_TOKEN: ${{ secrets.META_CLIENT_TOKEN || vars.META_CLIENT_TOKEN }}
+        run: python3 scripts/verify-meta.py
+
       - name: Check the live site the app will load
         if: steps.cfg.outputs.signed == 'true'
         run: |
@@ -70,9 +82,8 @@ jobs:
         env:
           APP_ORIGIN: ${{ steps.cfg.outputs.origin || 'https://wholl.example' }}
           IOS_BUNDLE_ID: ${{ env.BUNDLE_ID }}
-          # Optional repository variables. Without them the build carries Meta's SDK switched off.
           META_APP_ID: ${{ vars.META_APP_ID }}
-          META_CLIENT_TOKEN: ${{ vars.META_CLIENT_TOKEN }}
+          META_CLIENT_TOKEN: ${{ secrets.META_CLIENT_TOKEN || vars.META_CLIENT_TOKEN }}
         run: |
           npx cap sync ios
           node scripts/ios-setup.mjs
@@ -160,6 +171,13 @@ jobs:
             CURRENT_PROJECT_VERSION="${{ steps.cfg.outputs.build }}" \
             archive | tee archive.log | grep -E "error:|ARCHIVE (SUCCEEDED|FAILED)"
           test -d "$RUNNER_TEMP/Wholl.xcarchive/Products/Applications/App.app/PlugIns/WhollWidget.appex"
+
+      - name: Check the actual archived app before upload
+        if: steps.cfg.outputs.signed == 'true' && (github.event_name == 'push' || inputs.require_meta)
+        env:
+          META_APP_ID: ${{ vars.META_APP_ID }}
+          META_CLIENT_TOKEN: ${{ secrets.META_CLIENT_TOKEN || vars.META_CLIENT_TOKEN }}
+        run: python3 scripts/verify-meta.py "$RUNNER_TEMP/Wholl.xcarchive/Products/Applications/App.app/Info.plist"
 
       - name: Upload to TestFlight
         if: steps.cfg.outputs.signed == 'true'

@@ -78,8 +78,14 @@
 	<string>$(WHOLL_META_CLIENT_TOKEN)</string>
 	<key>FacebookDisplayName</key>
 	<string>Who’ll</string>
+	<key>NSUserTrackingUsageDescription</key>
+	<string>With your permission, we share installs and app opens with Meta to measure which Instagram and Facebook ads led to downloads. Your groups and answers stay private.</string>
 	<key>FacebookAutoLogAppEventsEnabled</key>
-	<true/>
+	<false/>
+	<key>FBSDKAutoLogMetaDataEnabled</key>
+	<false/>
+	<key>FBSDKAutoLogProductImprovementEnabled</key>
+	<false/>
 	<key>FacebookAdvertiserIDCollectionEnabled</key>
 	<false/>
 	<key>SKAdNetworkItems</key>
