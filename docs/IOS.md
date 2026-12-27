@@ -81,8 +81,10 @@ On an iPhone, copy a test invite and install a clean build. Tap Paste, cancel Ap
 
 ## Meta install measurement in 1.2.1
 
-The scene asks for tracking authorization only with both iOS settings present. Meta starts after permission
-is granted. An explicit activation reports a first install and later sessions. The SDK receives no launch
+After the scene becomes active, the app waits 750 ms and checks for both iOS settings and an active
+application before requesting tracking authorization. It can retry once per foreground session if iOS
+returns no decision. Denied and restricted states never start Meta. Meta starts after permission is
+granted. An explicit activation reports a first install and later sessions. The SDK receives no launch
 URL or Who’ll account data. Advertising ID, automatic purchase logging, link and screen metadata, and
 product improvement logging are disabled. All app features work with permission denied.
 

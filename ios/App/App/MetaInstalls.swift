@@ -5,23 +5,41 @@ import UIKit
 /// Start only after consent. Never pass a launch URL, Apple account or game data to Meta.
 @MainActor
 enum MetaInstalls {
-    private static var requested = false
+    private static var requesting = false
+    private static var attempts = 0
+    private static var pending: DispatchWorkItem?
     private static var initialized = false
     private static var activated = false
 
     static func sceneDidBecomeActive() {
+        // The scene delegate may run before UIApplication finishes becoming active.
+        // Wait until the UI has settled, including any overlapping system permission sheet.
+        guard !activated, !requesting else { return }
+        pending?.cancel()
+        let work = DispatchWorkItem { checkAuthorization() }
+        pending = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.75, execute: work)
+    }
+
+    private static func checkAuthorization() {
+        pending = nil
         guard let id = Bundle.main.object(forInfoDictionaryKey: "FacebookAppID") as? String, !id.isEmpty,
               let token = Bundle.main.object(forInfoDictionaryKey: "FacebookClientToken") as? String, !token.isEmpty,
               UIApplication.shared.applicationState == .active else { return }
 
         switch ATTrackingManager.trackingAuthorizationStatus {
         case .notDetermined:
-            guard !requested else { return }
-            requested = true
+            // Retry once only if iOS could not present a prompt. A decision is final.
+            guard attempts < 2, !requesting else { return }
+            attempts += 1
+            requesting = true
             ATTrackingManager.requestTrackingAuthorization { status in
-                guard status == .authorized else { return }
-                // If the permission sheet is still dismissing, the next scene activation handles it.
-                DispatchQueue.main.async { sceneDidBecomeActive() }
+                DispatchQueue.main.async {
+                    requesting = false
+                    if status == .authorized || (status == .notDetermined && attempts < 2) {
+                        sceneDidBecomeActive()
+                    }
+                }
             }
         case .authorized:
             guard !activated else { return }
@@ -43,6 +61,9 @@ enum MetaInstalls {
     }
 
     static func sceneDidEnterBackground() {
+        pending?.cancel()
+        pending = nil
+        attempts = 0
         activated = false
     }
 }
