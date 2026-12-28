@@ -6,6 +6,9 @@ test.use({ storageState: AUTH_FILE, userAgent: APP_USER_AGENT });
 test("anonymous discussion and early group split across friends", async ({ page, browser }, info) => {
   const url = await openGroup(page, "Demo flat");
   await page.waitForLoadState("networkidle");
+  // A previous New Year test may have posted a round in this shared group.
+  const pageCalls = page.getByRole("tab", { name: "All calls" });
+  if (await pageCalls.isVisible()) await pageCalls.click();
   const question = "Will Cem cook dinner this week?";
   const card = page.locator(".call").filter({ hasText: question });
   await card.getByRole("button", { name: "Yes", exact: true }).click();
@@ -24,6 +27,9 @@ test("anonymous discussion and early group split across friends", async ({ page,
   const friend = await ctx.newPage();
   await signIn(friend, "bo@example.com", new URL(url).pathname);
   await friend.waitForLoadState("networkidle");
+  // A previous New Year test may have posted a round in this shared group.
+  const friendCalls = friend.getByRole("tab", { name: "All calls" });
+  if (await friendCalls.isVisible()) await friendCalls.click();
   const second = friend.locator(".call").filter({ hasText: question });
   await second.getByRole("button", { name: "No", exact: true }).click();
   await expect(second.locator(".breakdown")).toContainText("67%");
