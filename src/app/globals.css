@@ -2939,26 +2939,62 @@ button.discuss {
 .roster-dots .joined:nth-child(3n+2) { background: var(--lime); }
 .roster-dots .joined:nth-child(3n) { background: #80c7ff; }
 .question-cover {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 10px;
+  position: relative;
+  isolation: isolate;
+  display: flex;
   align-items: center;
-  margin-bottom: 6px;
+  min-height: 116px;
+  padding: 18px 33% 18px 16px;
+  overflow: hidden;
+  margin: 0 0 10px;
+  border-radius: 16px;
+  color: #17201b;
+  background: #e2f69b;
 }
-.question-cover .call-text { margin: 0; overflow-wrap: anywhere; text-wrap: pretty; }
-.question-art {
-  width: clamp(44px, 14vw, 58px);
-  background: #edf7c7;
-  padding: 7px;
-  border-radius: 36% 54% 40% 52%;
-  transform: rotate(-8deg);
+.question-cover .call-text, .card.turn .question-cover .call-text {
+  min-width: 0;
+  font: 700 clamp(21px, 6vw, 28px)/1.08 var(--font-display);
+  letter-spacing: -.035em;
+  margin: 0;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
 }
-.question-art[data-topic=love] { background: #ffdfeb; transform: rotate(10deg); }
-.question-art[data-topic=travel] { background: #d9efff; }
-.question-art[data-topic=work], .question-art[data-topic=food] { background: #ffead1; transform: rotate(7deg); }
-.question-art[data-topic=chat] { background: #cdf6ee; }
-.question-art[data-topic=sport] { background: #fff1b8; }
-.question-art[data-topic=party] { background: #ffdfd3; }
+.question-cover .call-text a { color: inherit; }
+.question-cover .call-text a:after { position: absolute; content: ""; inset: 0; }
+.question-cover svg { position: absolute; pointer-events: none; z-index: -1; }
+.question-cover .doodle { width: 30%; right: 1%; transform: rotate(-10deg); }
+.question-cover:has(.doodle)::before {
+  content: ""; position: absolute; z-index: -2; right: -9%; bottom: -22%;
+  width: 43%; aspect-ratio: 1; border-radius: 50%; background: #ffffff69;
+  box-shadow: 0 0 0 9px #ffffff3b, 0 0 0 19px #ffffff29;
+}
+.question-cover[data-topic=love] { background: #ffbbd6; }
+.question-cover[data-topic=travel] { background: #a3dcff; }
+.question-cover[data-topic=work] { background: #ffca89; }
+.question-cover[data-topic=food] { background: #ffb087; }
+.question-cover[data-topic=chat] { background: #8ee7d8; }
+.question-cover[data-topic=sport] { background: #ffe584; }
+.question-cover[data-topic=party] { background: #ff9981; }
+.question-cover[data-topic=holiday] {
+  min-height: 134px;
+  background: linear-gradient(125deg, #dafa72, #fff067 67%);
+  color: #083d2a;
+  padding: 18px 39% 24px 16px;
+}
+.question-cover .beach { width: 46%; height: 100%; right: 0; bottom: 0; }
+.question-cover[data-topic=holiday]::after {
+  content: ""; position: absolute; z-index: -2; inset: auto 0 0; height: 17px;
+  background: #20af7b; clip-path: polygon(0 25%, 26% 80%, 54% 0, 100% 80%, 100% 100%, 0 100%);
+}
+.question-cover:has(.country) { background: #10214b; color: white; padding-right: 46%; }
+.question-cover .country {
+  right: 0; height: 100%; width: 45%; background: white;
+  clip-path: polygon(16% 0, 100% 0, 100% 100%, 0 100%);
+}
+.question-cover[data-topic=turkey] { background: #97112c; }
+.question-cover[data-topic=italy] { background: #004b39; }
+.question-cover[data-topic=germany] { background: #252323; }
+.roster-banner .link { text-decoration: none; }
 button.picked-row {
   display: flex; align-items: center; justify-content: space-between;
   width: 100%; gap: 8px; margin: 12px 0 6px; padding: 10px 14px;

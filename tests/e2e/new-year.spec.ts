@@ -46,7 +46,8 @@ for (const colorScheme of ["light", "dark"] as const) {
     await later.click();
     await page.getByRole("button", { name: "Who’ll get laid first?" }).click();
     await add.click();
-    await page.getByLabel("Your question").fill("Where will we go on holiday?");
+    const travelQuestion = colorScheme === "light" ? "Tatile nereye gideriz?" : "Who’ll move to the UK?";
+    await page.getByLabel("Your question").fill(travelQuestion);
     await expect(page.getByRole("button", { name: "The whole year" })).toHaveAttribute("aria-pressed", "true");
     await audit(page, info, `new-year-add-${colorScheme}`, 390);
     await page.getByLabel("Your question").press("Enter");
@@ -75,7 +76,7 @@ for (const colorScheme of ["light", "dark"] as const) {
     await page.getByRole("button", { name: "Edit questions", exact: false }).click();
     await expect(later).toHaveAttribute("aria-selected", "true");
     await expect(page.getByRole("button", { name: "Who’ll get laid first?" })).toHaveAttribute("aria-pressed", "false");
-    await page.getByRole("button", { name: "Edit Where will we go on holiday?" }).click();
+    await page.getByRole("button", { name: `Edit ${travelQuestion}` }).click();
     await page.getByRole("button", { name: "Choose answers" }).click();
     await expect(page.getByLabel("Option 3")).toHaveValue("Ankara");
     await page.getByLabel("Option 3").fill("Istanbul");
@@ -131,7 +132,11 @@ for (const colorScheme of ["light", "dark"] as const) {
     const binary = friend.locator(".call", { hasText: "Will we see fireworks at midnight?" });
     await binary.getByRole("button", { name: "Yes", exact: true }).click();
     await expect(binary.getByRole("button", { name: /Yes, your pick/ })).toBeVisible();
-    const trip = friend.locator(".call", { hasText: "Where will we go on holiday?" });
+    const trip = friend.locator(".call", { hasText: travelQuestion });
+    const theme = colorScheme === "light" ? "holiday" : "uk";
+    await expect(trip.locator(".question-cover")).toHaveAttribute("data-topic", theme);
+    await trip.locator(".question-cover").evaluate(el => el.scrollIntoView({ block: "center", behavior: "instant" }));
+    await trip.locator(".question-cover").screenshot({ path: info.outputPath(theme + ".png"), style: "nextjs-portal { display:none!important }" });
     await trip.getByRole("button", { name: "Istanbul", exact: true }).click();
     await expect(trip.getByRole("button", { name: /Istanbul, your pick/ })).toBeVisible();
     await audit(friend, info, `new-year-friend-${colorScheme}`, 390);

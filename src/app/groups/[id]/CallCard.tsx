@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { QuestionArt } from "./QuestionArt";
+import { QuestionCover } from "./QuestionArt";
 import { Discussion } from "./Discussion";
 import { leadingShare } from "@/lib/percentages";
 import { callAction } from "../../actions";
@@ -202,10 +202,9 @@ export function CallCard({
           </div>
         </Sheet>
       )}
-      <div className="question-cover">
+      <QuestionCover text={call.text}>
         <p className="call-text">{details ? <Link href={details} prefetch={false}>{call.text}</Link> : call.text}</p>
-        <QuestionArt text={call.text} />
-      </div>
+      </QuestionCover>
       {call.subject && <p className="muted small">About {call.subject}</p>}
       {!inRound && call.canPick && !call.myPick && (
         <Tip id="pick">Make your pick. Only you see your answer.</Tip>

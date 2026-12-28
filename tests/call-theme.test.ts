@@ -2,6 +2,19 @@ import { expect, it } from "vitest";
 import { callTheme } from "../src/lib/call-theme";
 
 it.each([
+  ["Bu yaz tatile nereye gideriz?", "holiday"],
+  ["Tatil?", "holiday"],
+  ["Nereye gideriz?", "holiday"],
+  ["Where will we go on holiday?", "holiday"],
+  ["UK’de tatil yapacak mıyız?", "uk"],
+  ["U.K. holiday", "uk"],
+  ["İngiltere’ye kim gidecek?", "uk"],
+  ["Who will move to London?", "uk"],
+  ["Bu yaz Türkiye’ye kim gelecek?", "turkey"],
+  ["How about Paris?", "france"],
+  ["İtalya tatili?", "italy"],
+  ["Almanya mı?", "germany"],
+  ["Will Luke text first?", "chat"],
   ["Who’ll kiss their ex at midnight?", "love"],
   ["İlk kim evlenecek?", "love"],
   ["Kim yurt dışına taşınacak?", "travel"],
