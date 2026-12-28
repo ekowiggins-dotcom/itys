@@ -134,6 +134,17 @@ await db.update(schema.subscriptions).set({ expiresAt: ago(24) }).where(eq(schem
 if (process.env.E2E_SIGN_IN === "1") {
   const comp = await user("complimentary@example.com", "Zoe");
   await db.insert(schema.complimentaryPro).values({ userId: comp.id, grantedAt: ago(24) }).onConflictDoNothing();
+  const names = ["Nina", "Tom", "Mia", "Oscar", "Leo", "Ava", "Bea", "Alexander"];
+  const voters = await Promise.all(names.map(name => user(`chart-${name.toLowerCase()}@example.com`, name)));
+  const host = voters[0];
+  await db.insert(schema.complimentaryPro).values({ userId: host.id, grantedAt: start }).onConflictDoNothing();
+  const party = await createGroup(db, host, { name: "Midnight crew", timeZone: "Europe/London", displayName: names[0] }, start);
+  const link = (await groupForMember(db, host, party)).inviteToken!;
+  for (let i = 1; i < voters.length; i++) await joinGroup(db, voters[i], link, names[i], "127.0.0.8", start);
+  const partyCall = await createCall(db, host, party, { text: "Who’ll own the dance floor at midnight?", kind: "member", lockAt: ahead(12), eventAt: ahead(15) }, new Date(now));
+  for (const [i, choice] of [1, 1, 1, 1, 2, 2, 0, 3].entries()) {
+    await pick(db, voters[i], partyCall, voters[choice].id, new Date(now));
+  }
   const member = await user("pro-member@example.com", "Maya");
   await db.insert(schema.subscriptions).values({
     originalTransactionId: "seed-member", transactionId: "seed-member", userId: member.id,

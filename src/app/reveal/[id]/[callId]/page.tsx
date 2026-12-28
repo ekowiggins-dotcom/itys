@@ -1,6 +1,6 @@
+import { percentages } from "@/lib/percentages";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { percentages } from "@/lib/percentages";
 import { cardTimes, loadCalls, loadGroup } from "../../../groups/[id]/data";
 import { Discussion } from "../../../groups/[id]/Discussion";
 import { RequestRefresh } from "../../../groups/RequestRefresh";
@@ -28,10 +28,11 @@ export default async function RevealPage({ params }: PageProps<"/reveal/[id]/[ca
     </article>
   );
   const counts = call.options.map(o => call.split?.[o.key] ?? 0);
-  const pct = percentages(counts);
-  const rows = call.options.map((option, i) => ({ ...option, count: counts[i], pct: pct[i], index: i }))
-    .sort((a, b) => b.count - a.count);
   const total = call.pickCount ?? 0;
+  const shares = percentages(counts);
+  const rows = call.options.map((option, i) => ({ ...option, count: counts[i], pct: shares[i], index: i }))
+    .sort((a, b) => b.count - a.count);
+  const ceiling = Math.max(50, Math.ceil((rows[0]?.pct ?? 0) / 25) * 25);
   const final = call.status === "settled";
   const answer = rows.find(row => row.key === call.result);
   const mine = rows.find(row => row.key === call.myPick);
@@ -63,24 +64,36 @@ export default async function RevealPage({ params }: PageProps<"/reveal/[id]/[ca
         {total > 0 ? <>
           <h2>{leaders.length > 1 ? (leaders.length === 2 ? "It’s a tie" : `${leaders.length}-way tie`) :
             <>“{rows[0].label}” {final ? "was the favourite" : "leads"}</>}</h2>
-          <div className="tally-scale" aria-hidden="true"><span>0%</span><span>50%</span><span>100%</span></div>
-          <ol>
-            {rows.map((row, rank) => (
-              <li key={row.key} data-tone={row.index % 4}>
-                <div className="tally-line">
-                  {call.kind === "member" && <Avatar name={row.label} color={group.faces[row.key]} size={32} />}
-                  <div><strong>{row.label}</strong>
-                    <div className="tally-detail">{row.count} {row.count === 1 ? "pick" : "picks"}
-                      {row === mine && " · Your pick"}{row === answer && " · Correct"}</div>
-                  </div>
-                  <b>{row.pct}%</b>
-                </div>
-                <div className="tally-track" aria-hidden="true">
-                  <span style={{ width: `${row.pct}%`, animationDelay: `${Math.min(rank, 6) * 75}ms` }} />
-                </div>
-              </li>
-            ))}
-          </ol>
+          <div className="poll-plot">
+            <div className="poll-axis" aria-hidden="true">
+              {Array.from({ length: ceiling / 25 + 1 }, (_, i) => <span key={i}>{ceiling - i * 25}%</span>)}
+            </div>
+            <div className="poll-scroll" tabIndex={0} role="region" aria-label="Predictions by answer, highest share first">
+              <ol style={{ gridTemplateColumns: `repeat(${rows.length}, minmax(72px, 1fr))` }}>
+                {rows.map((row, rank) => (
+                  <li key={row.key} data-tone={row.index % 8}>
+                    <div className="poll-column">
+                      {Array.from({ length: ceiling / 25 }, (_, i) =>
+                        <i key={i} aria-hidden="true" style={{ top: `${i * 2500 / ceiling}%` }} />)}
+                      <div className="poll-bar" style={{
+                        height: `${row.pct * 100 / ceiling}%`, animationDelay: `${Math.min(rank, 6) * 70}ms`,
+                      }}>
+                        <b>{row.pct}%</b>
+                      </div>
+                    </div>
+                    {call.kind === "member" && <Avatar name={row.label} color="var(--tone)" size={32} />}
+                    <strong>{row.label}</strong>
+                    <span className="poll-count">{row.count} {row.count === 1 ? "pick" : "picks"}</span>
+                    {row === mine && <span className="poll-tag">Your pick</span>}
+                    {row === answer && <span className="poll-tag">✓ Correct</span>}
+                  </li>
+                ))}
+              </ol>
+            </div>
+          </div>
+          {rows.length > 3 && <p className="poll-hint" data-columns={rows.length}>
+            {rows.length} {call.kind === "member" ? "candidates" : "answers"} · Swipe to see more →
+          </p>}
         </> : <h2>No picks were made</h2>}
       </section>
       {!final && <p className="small muted">{call.canPick ? `Picks can change until ${times.lock}.` :

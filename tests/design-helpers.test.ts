@@ -52,8 +52,8 @@ describe("friendly times", () => {
 
 import { percentages } from "@/lib/percentages";
 
-it("allocates 100 percentage points across all answers, including ties and zeros", () => {
-  expect(percentages([1, 1, 1, 0])).toEqual([34, 33, 33, 0]);
-  expect(percentages([1, 2])).toEqual([33, 67]);
+it("shows equal percentages for ties, including thirds and zeros", () => {
+  expect(percentages([1, 1, 1, 0])).toEqual([33.3, 33.3, 33.3, 0]);
+  expect(percentages([1, 2])).toEqual([33.3, 66.7]);
   expect(percentages([0, 0])).toEqual([0, 0]);
 });

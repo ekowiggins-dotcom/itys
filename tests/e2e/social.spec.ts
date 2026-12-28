@@ -24,14 +24,14 @@ test("anonymous discussion and early group split across friends", async ({ page,
   await friend.waitForLoadState("networkidle");
   const second = friend.locator(".call").filter({ hasText: question });
   await second.getByRole("button", { name: "No", exact: true }).click();
-  await expect(second.locator(".breakdown")).toContainText("67%");
-  await expect(card.locator(".breakdown")).toContainText("33%", { timeout: 20000 });
+  await expect(second.locator(".breakdown")).toContainText("66.7%");
+  await expect(card.locator(".breakdown")).toContainText("33.3%", { timeout: 20000 });
   await audit(friend, info, "split-dark", 320);
   await second.evaluate(el => el.scrollIntoView({ block: "center" }));
   await second.screenshot({ style: "nextjs-portal { display: none !important; }", path: info.outputPath("group-split.png") });
   await second.locator(".breakdown").click();
   await expect(friend.locator(".tally li").first()).toContainText("No");
-  await expect(friend.locator(".tally li").first()).toContainText("67%");
+  await expect(friend.locator(".tally li").first()).toContainText("66.7%");
   await expect(friend.locator(".tally li").first()).toContainText("Your pick");
   await expect(friend.locator(".outcome")).toHaveCount(0);
   await audit(friend, info, "live-chart", 320);
@@ -62,4 +62,26 @@ test("anonymous discussion and early group split across friends", async ({ page,
   await expect(page.locator(".outcome")).toContainText("You called it!");
   await audit(page, info, "final-reveal", 390);
   await page.locator(".reveal").screenshot({ style: "nextjs-portal { display: none !important; }", path: info.outputPath("final.png") });
+});
+
+test("eight candidates share a baseline and scroll inside the chart", async ({ page }, info) => {
+  await signIn(page, "chart-nina@example.com");
+  await openGroup(page, "Midnight crew");
+  await page.locator(".breakdown").click();
+  const chart = page.locator(".poll-scroll");
+  await expect(chart.locator("li")).toHaveCount(8);
+  await audit(page, info, "candidate-chart", 390);
+  const bars = await chart.locator(".poll-bar").evaluateAll(items => items.map(item => {
+    const rect = item.getBoundingClientRect();
+    return { bottom: rect.bottom, height: rect.height };
+  }));
+  expect(new Set(bars.map(b => b.bottom)).size).toBe(1);
+  expect(bars[0].height).toBeCloseTo(bars[1].height * 2, 0);
+  expect(bars[2].height).toBe(bars[3].height);
+  expect(bars[7].height).toBe(0);
+  await page.locator(".reveal").screenshot({ style: "nextjs-portal { display: none !important; }", path: info.outputPath("candidates.png") });
+  await page.setViewportSize({ width: 320, height: 800 });
+  await chart.locator("li").last().scrollIntoViewIfNeeded();
+  await expect(chart.locator("li").last()).toBeInViewport();
+  await audit(page, info, "candidate-chart-narrow", 320);
 });

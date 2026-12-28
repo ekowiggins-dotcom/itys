@@ -200,10 +200,10 @@ export function CallCard({
           </div>
           {!final && shares && <>
             <div className="mini-track" aria-hidden="true">
-              {shares.map((pct, i) => <span key={i} data-tone={i % 4} style={{ width: `${pct}%` }} />)}
+              {shares.map((pct, i) => <span key={i} data-tone={i % 8} style={{ width: `${pct}%` }} />)}
             </div>
             <div className="mini-labels">
-              {call.options.map((o, i) => <span key={o.key} data-tone={i % 4}>{o.label} {shares[i]}%</span>)}
+              {call.options.map((o, i) => <span key={o.key} data-tone={i % 8}>{o.label} {shares[i]}%</span>)}
             </div>
           </>}
           {final && <span className="small">See the answer and how the group picked</span>}
