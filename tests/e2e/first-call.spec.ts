@@ -33,8 +33,9 @@ test("a newcomer makes a first call, sends it, and picks", async ({ browser }, i
   await page.getByRole("button", { name: "Continue to invites" }).click();
   await expect(page.locator(".group-link .invite")).toHaveText(/\/join\/[A-Za-z0-9_-]{22}$/);
   await page.getByRole("link", { name: "Go to questions" }).click();
+  await page.waitForURL(/\/groups\/[0-9a-f-]{36}$/);
   await expect(page.getByRole("heading", { name: /Uni crew/ })).toBeVisible();
-  await expect(page.getByText(/Picks stay secret until they close/)).toBeVisible();
+  await expect(page.getByText(/Only you see your answer/)).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Group sections" }).getByRole("button", { name: "New call" })).toBeVisible();
   await audit(page, info, "first-call-posted", 390);
 
@@ -44,11 +45,11 @@ test("a newcomer makes a first call, sends it, and picks", async ({ browser }, i
 
   // The hint goes for good once dismissed.
   await page.getByRole("button", { name: "Got it" }).click();
-  await expect(page.getByText(/Picks stay secret until they close/)).toHaveCount(0);
+  await expect(page.getByText(/Only you see your answer/)).toHaveCount(0);
   await page.locator(".call").getByRole("button", { name: "Yes" }).click();
   await expect(page.locator(".call").getByRole("button", { name: /Yes, your pick/ })).toBeVisible();
   await page.reload();
-  await expect(page.getByText(/Picks stay secret until they close/)).toHaveCount(0);
+  await expect(page.getByText(/Only you see your answer/)).toHaveCount(0);
   // Still alone, so the card stays (without the "just posted" line).
   await page.goto(page.url().split("?")[0]);
   await expect(page.getByText("It’s just you so far")).toBeVisible();

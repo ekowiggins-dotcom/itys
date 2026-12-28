@@ -11,7 +11,7 @@ import { calls, groups, members, scores } from "./db/schema";
 import type { Db } from "./db/types";
 import { requireMember } from "./groups";
 import { weekRange } from "./time";
-import { isProtectedSubject, type CallSubjects } from "./visibility";
+import { hasPendingInvites, isProtectedSubject, type CallSubjects } from "./visibility";
 
 export const MIN_SHARE = 0.6;
 /** All-time tables also need a few calls before you're ranked. */
@@ -33,7 +33,7 @@ export type RankingRow = {
   needed: number;
 };
 
-export type Ranking = { period: Period; from: Date | null; to: Date | null; calls: number; rows: RankingRow[] };
+export type Ranking = { pendingInvites: boolean; period: Period; from: Date | null; to: Date | null; calls: number; rows: RankingRow[] };
 
 type MemberInfo = { userId: string; name: string; joinedAt: Date };
 type CountedCall = CallSubjects & { id: string; lockAt: Date };
@@ -82,7 +82,8 @@ export async function rankingFor(db: Db, user: User, groupId: string, period: Pe
   const where = range
     ? and(eq(scores.groupId, groupId), gte(scores.settledAt, range.from), lt(scores.settledAt, range.to))
     : eq(scores.groupId, groupId);
-  const scoreRows = await db
+  const pendingInvites = await hasPendingInvites(db, groupId);
+  const scoreRows = pendingInvites ? [] : await db
     .select({ callId: scores.callId, userId: scores.userId, points: scores.points, correct: scores.correct })
     .from(scores)
     .where(where);
@@ -101,6 +102,7 @@ export async function rankingFor(db: Db, user: User, groupId: string, period: Pe
     .where(and(eq(members.groupId, groupId), isNull(members.leftAt)));
 
   return {
+    pendingInvites,
     period,
     from: range?.from ?? null,
     to: range?.to ?? null,

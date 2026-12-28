@@ -1,3 +1,4 @@
+import { changeComment } from "@/server/comments";
 import { beforeAll, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { signUp, testDb } from "./helpers";
@@ -6,7 +7,8 @@ import { startWithCallList } from "@/server/call-lists";
 import { startWithFirstCall } from "@/server/first-call";
 import { callsForMember } from "@/server/call-views";
 import { createCallInvite } from "@/server/call-invites";
-import { createShareLink } from "@/server/sharing";
+import { rankingFor } from "@/server/rankings";
+import { createShareLink, publicResult } from "@/server/sharing";
 import { cancelJoinRequest, myJoinRequests, myNameResets } from "@/server/invite-places";
 import { correctMyName, adminSelections, resetSelection, claimInvite, adminJoinRequests, requestToJoin, reviewJoinRequest, pendingApprovals, addInviteName, addMember, adminInvites, groupForMember, invitePreview, joinGroup, leaveGroup, myGroups, resetInvite } from "@/server/groups";
 import { calls, notifications } from "@/server/db/schema";
@@ -112,12 +114,57 @@ describe("reserved names and private votes", () => {
     await expect(reviewJoinRequest(db, host, id, request.id, "approve")).rejects.toThrow();
   });
 
+  it("holds the split until the last listed friend joins and all eligible friends pick", async () => {
+    const { host, maya, leo, id, shared, M, L, callIds: [tagged, open] } = await setup();
+    await claimInvite(db, leo, shared, L.placeId, ip(), at(0));
+    for (const callId of [tagged, open]) {
+      await pick(db, host, callId, "yes", at(1));
+      await pick(db, leo, callId, "yes", at(1));
+    }
+    const lookup = async (callId: string) => (await callsForMember(db, host, id, at(1))).find(c => c.id === callId);
+    for (const callId of [tagged, open]) {
+      expect(await lookup(callId)).toMatchObject({ pickCount: 2, pendingInvites: 1, split: null });
+    }
+    await claimInvite(db, maya, shared, M.placeId, ip(), at(1));
+    expect(await lookup(tagged)).toMatchObject({ pendingInvites: 0, split: { yes: 2 } });
+    expect(await lookup(open)).toMatchObject({ pendingInvites: 0, split: null });
+    await pick(db, maya, open, "no", at(1));
+    expect((await lookup(open))?.split).toEqual({ yes: 2, no: 1 });
+    await resetSelection(db, host, id, maya.id, (await adminSelections(db, host, id))[maya.id].ref, at(1));
+    expect(await lookup(tagged)).toMatchObject({ pendingInvites: 1, split: null });
+  });
+
+  it("withholds a settled answer, points, alerts and shares until the list is complete", async () => {
+    const { host, maya, leo, id, shared, M, L, callIds: [, open] } = await setup();
+    await claimInvite(db, leo, shared, L.placeId, ip(), at(0));
+    await pick(db, host, open, "yes", at(1));
+    await pick(db, leo, open, "no", at(1));
+    await runDueCalls(db, at(4));
+    const view = async (h: number) => (await callsForMember(db, host, id, at(h))).find(c => c.id === open);
+    expect(await view(4)).toMatchObject({ locked: true, split: null });
+    const [c] = await db.select().from(calls).where(eq(calls.id, open));
+    await proposeResult(db, c.settlerId === host.id ? host : leo, open, "yes", at(6));
+    await runDueCalls(db, at(31));
+    expect(await view(31)).toMatchObject({ status: "settled", result: null, proposedResult: null, split: null,
+      rightCount: null, myPoints: null, counted: null, canShare: false });
+    expect((await inbox(db, host)).some(r => r.type === "settled")).toBe(false);
+    expect((await rankingFor(db, host, id, "all-time")).calls).toBe(0);
+    await expect(createShareLink(db, host, open, at(31))).rejects.toThrow(/invite list/);
+    await claimInvite(db, maya, M.link, M.placeId, ip(), at(32));
+    expect(await view(32)).toMatchObject({ result: "yes", split: { yes: 1, no: 1 }, canShare: true });
+    const token = await createShareLink(db, host, open, at(32));
+    expect(await publicResult(db, token, null, at(32))).not.toBeNull();
+    await addInviteName(db, host, id, "Sam");
+    expect(await publicResult(db, token, null, at(33))).toBeNull();
+  });
+
   it("lets confirmed friends answer before Maya joins, then conceals even an already settled result", async () => {
     const { host, maya, leo, id, shared, M, L, callIds: [callId] } = await setup();
     await claimInvite(db, leo, shared, L.placeId, ip(), at(0));
     expect((await callsForMember(db, leo, id, at(0))).find((c) => c.id === callId)).toMatchObject({ text: item.text, subject: "Maya", canPick: true });
     await pick(db, host, callId, "yes", at(1));
     await pick(db, leo, callId, "no", at(1));
+    await changeComment(db, leo, callId, { op: "comment", body: "Training for the marathon!" }, at(1));
     await runDueCalls(db, at(2));
     const [c] = await db.select().from(calls).where(eq(calls.id, callId));
     await proposeResult(db, c.settlerId === host.id ? host : leo, callId, "yes", at(3));
@@ -126,7 +173,7 @@ describe("reserved names and private votes", () => {
     await claimInvite(db, maya, M.link, M.placeId, ip(), at(29));
     const view = (await callsForMember(db, maya, id, at(29))).find((x) => x.id === callId)!;
     expect(view).toMatchObject({ isAboutMe: true, canHide: true, status: "settled", text: "", result: null, proposedResult: null,
-      options: [], split: null, whoPicked: null, voteTally: null, canVote: false, canPick: false });
+      options: [], split: null, comments: [], voteTally: null, canVote: false, canPick: false });
     expect(JSON.stringify([view, await inbox(db, maya)])).not.toContain("marathon");
     expect((await callsForMember(db, leo, id, at(29))).find((x) => x.id === callId)?.result).toBe("yes");
     await reportCall(db, maya, callId, "about_me", at(29));

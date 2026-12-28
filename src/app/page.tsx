@@ -53,7 +53,7 @@ const STEPS = [
   {
     n: "2",
     title: "Everyone picks",
-    text: "Picks stay hidden until they close, so nobody just follows the crowd. Then the split is revealed.",
+    text: "Once everyone joins, see the group split when everyone picks or time runs out. Individual answers stay private.",
   },
   {
     n: "3",

@@ -120,6 +120,7 @@ export async function renderNotifications(db: Db, userId: string, rows: (typeof 
   const unclaimed = await db.select({ groupId: invitePlaces.groupId, userId: invitePlaces.id, name: invitePlaces.name })
     .from(invitePlaces).where(and(inArray(invitePlaces.groupId, [...activeIn]), isNull(invitePlaces.claimedAt)));
   nameRows.push(...unclaimed);
+  const incomplete = new Set(unclaimed.map(row => row.groupId));
   const nameOf = (groupId: string, id: string | null) =>
     nameRows.find((m) => m.groupId === groupId && m.userId === id)?.name ?? "Someone";
 
@@ -149,6 +150,7 @@ export async function renderNotifications(db: Db, userId: string, rows: (typeof 
     .where(and(inArray(joinRequests.id, waiting), isNull(joinRequests.declinedAt))) : [];
   const byRequest = new Map(pending.map((r) => [r.id, r]));
   const permitted = visible.filter((r) => {
+    if (incomplete.has(r.groupId) && (r.type === "settled" || r.type === "result_proposed")) return false;
     if (r.type === "friend_waiting") {
       const request = r.requestId && byRequest.get(r.requestId);
       return !!request && request.groupId === r.groupId && request.userId === r.actorId &&

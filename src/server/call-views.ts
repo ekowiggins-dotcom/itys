@@ -1,6 +1,6 @@
-import { and, count, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, isNull, desc, eq, inArray, sql } from "drizzle-orm";
 import type { User } from "./auth";
-import { calls, groups, invitePlaces, members, picks, reports, scores, type CallOption, type CallStatus } from "./db/schema";
+import { calls, comments, groups, invitePlaces, members, picks, reports, scores, type CallOption, type CallStatus } from "./db/schema";
 import { blockedIds } from "./moderation";
 import { MIN_PICKERS } from "./scoring";
 import type { Db } from "./db/types";
@@ -29,6 +29,7 @@ export type CallView = {
   myPick: string | null;
   pickCount: number | null;
   eligibleCount: number;
+  pendingInvites: number;
   /** option key → number of picks; null while hidden. */
   split: Record<string, number> | null;
 
@@ -55,8 +56,7 @@ export type CallView = {
   /** The final answer (option key) for settled calls. */
   result: string | null;
   voidReason: string | null;
-  /** option key → names, only once settled. */
-  whoPicked: Record<string, string[]> | null;
+  comments: { id: string; body: string; mine: boolean }[];
   /** When the result became final (settled or called off). */
   settledAt: Date | null;
   /** Your points on a settled call that counted (0 if wrong); null otherwise. */
@@ -96,8 +96,9 @@ export async function callsForMember(db: Db, user: User, groupId: string, now = 
 
   const [group] = await db.select({ namedInvites: groups.namedInvites }).from(groups).where(eq(groups.id, groupId));
   const reserved = group.namedInvites
-    ? await db.select({ id: invitePlaces.id, name: invitePlaces.name }).from(invitePlaces).where(eq(invitePlaces.groupId, groupId))
+    ? await db.select({ id: invitePlaces.id, name: invitePlaces.name, claimedAt: invitePlaces.claimedAt }).from(invitePlaces).where(eq(invitePlaces.groupId, groupId))
     : [];
+  const pendingInvites = reserved.filter(p => !p.claimedAt).length;
   const memberRows = await db
     .select({ userId: members.userId, displayName: members.displayName, leftAt: members.leftAt })
     .from(members)
@@ -108,12 +109,16 @@ export async function callsForMember(db: Db, user: User, groupId: string, now = 
   const label = (id: string | null) => (id ? (nameOf.get(id) ?? "Former member") : null);
 
   const ids = rows.map((r) => r.id);
-  const counts = await db
-    .select({ callId: picks.callId, optionKey: picks.optionKey, n: count() })
-    .from(picks)
-    .where(inArray(picks.callId, ids))
-    .groupBy(picks.callId, picks.optionKey);
-  // Who picked is needed for permissions (did I pick?) and, once settled, for showing names.
+  const discussion = await db.select().from(comments)
+    .where(and(inArray(comments.callId, ids), isNull(comments.reportedAt)))
+    .orderBy(desc(comments.createdAt), desc(comments.id));
+  const threads = new Map<string, CallView["comments"]>();
+  for (const row of discussion) {
+    if (blocked.has(row.authorId)) continue;
+    const thread = threads.get(row.callId) ?? [];
+    thread.push({ id: row.id, body: row.body, mine: row.authorId === user.id });
+    threads.set(row.callId, thread);
+  }
   const allPicks = await db
     .select({ callId: picks.callId, userId: picks.userId, optionKey: picks.optionKey })
     .from(picks)
@@ -129,7 +134,11 @@ export async function callsForMember(db: Db, user: User, groupId: string, now = 
   const votesByCall = await voteState(db, ids.filter((_, i) => rows[i].disputedBy), user.id);
 
   const views = rows.map((c): CallView => {
-    const v = callVisibility({ ...c, namedInvites: group.namedInvites }, { userId: user.id, isMember: true }, now);
+    const pickers = allPicks.filter((p) => p.callId === c.id);
+    const eligible = new Set([...active].filter((id) => !isProtectedSubject(c, id)));
+    const current = pickers.filter((p) => eligible.has(p.userId));
+    const allPicked = eligible.size >= 2 && current.length === eligible.size;
+    const v = callVisibility({ ...c, allPicked, pendingInvites: pendingInvites > 0, namedInvites: group.namedInvites }, { userId: user.id, isMember: true }, now);
     // Never send the underlying question, people, vote data or result to a tagged friend's browser.
     if (v.canSeePlaceholder) return {
       id: c.id, isAboutMe: true, canHide: true, text: "", author: "", authorId: null,
@@ -137,17 +146,14 @@ export async function callsForMember(db: Db, user: User, groupId: string, now = 
       lockAt: c.lockAt, eventAt: c.eventAt, openToAllAt: c.eventAt, locked: isLocked(c, now),
       status: c.status === "settled" || c.status === "void" ? "settled" : "active",
       canPick: false, canCancel: false, canReport: false, canShare: false, canInvite: false,
-      myPick: null, eligibleCount: 0, pickCount: null, split: null, settler: null, isSettler: false,
+      myPick: null, eligibleCount: 0, pendingInvites: 0, pickCount: null, split: null, settler: null, isSettler: false,
       awaitingResult: false, canSettle: false, proposedResult: null, proposedBy: null,
       disputeEndsAt: null, canDispute: false, disputedBy: null, voteClosesAt: null,
       votesCast: null, eligibleVoters: null, myVote: null, canVote: false, voteTally: null,
-      result: null, voidReason: null, whoPicked: null, settledAt: null, myPoints: null,
+      result: null, voidReason: null, comments: [], settledAt: null, myPoints: null,
       rightCount: null, counted: null,
     };
     if (!v.canSeeCall) throw new Error("visibility mismatch"); // rows are already filtered to visible calls
-    const perOption = counts.filter((x) => x.callId === c.id);
-    const total = perOption.reduce((s, x) => s + x.n, 0);
-    const pickers = allPicks.filter((p) => p.callId === c.id);
     const myPick = pickers.find((p) => p.userId === user.id)?.optionKey ?? null;
 
     const openToAllAt = new Date(c.eventAt.getTime() + SETTLER_GRACE_MS);
@@ -163,11 +169,9 @@ export async function callsForMember(db: Db, user: User, groupId: string, now = 
     const canDispute = c.status === "proposed" && !!disputeEnd && now < disputeEnd && amVoter;
     const canVote = c.status === "disputed" && !!c.voteClosesAt && now < c.voteClosesAt && amVoter && !vs?.mine;
 
-    let whoPicked: Record<string, string[]> | null = null;
-    if (v.canSeeWhoPicked) {
-      whoPicked = {};
-      for (const p of pickers) (whoPicked[p.optionKey] ??= []).push(label(p.userId)!);
-    }
+    const split: Record<string, number> = {};
+    const countedPicks = isLocked(c, now) ? pickers : current;
+    for (const p of countedPicks) split[p.optionKey] = (split[p.optionKey] ?? 0) + 1;
 
     return {
       id: c.id,
@@ -185,16 +189,17 @@ export async function callsForMember(db: Db, user: User, groupId: string, now = 
       canPick: v.canPick,
       canCancel: c.status === "active" && !isLocked(c, now) && (c.authorId === user.id || me.role === "admin"),
       myPick: v.canSeeOwnPick ? myPick : null,
-      pickCount: v.canSeePickCount ? total : null,
-      eligibleCount: [...active].filter((id) => !isProtectedSubject(c, id)).length,
-      split: v.canSeeSplit ? Object.fromEntries(perOption.map((x) => [x.optionKey, x.n])) : null,
+      pickCount: v.canSeePickCount ? countedPicks.length : null,
+      eligibleCount: eligible.size,
+      pendingInvites,
+      split: v.canSeeSplit ? split : null,
 
       settler: label(c.settlerId),
       isSettler: c.settlerId === user.id,
       awaitingResult,
       canSettle,
       openToAllAt,
-      proposedResult: c.proposedResult,
+      proposedResult: v.canSeeSplit || canDispute ? c.proposedResult : null,
       proposedBy: label(c.proposedBy),
       disputeEndsAt: disputeEnd,
       canDispute,
@@ -205,13 +210,13 @@ export async function callsForMember(db: Db, user: User, groupId: string, now = 
       myVote: vs?.mine ?? null,
       canVote,
       voteTally: v.canSeeVoteTally && c.disputedBy ? (vs?.counts ?? {}) : null,
-      result: c.status === "settled" ? c.result : null,
+      result: v.canSeeSplit && c.status === "settled" ? c.result : null,
       voidReason: c.status === "void" ? c.voidReason : null,
-      whoPicked,
+      comments: threads.get(c.id) ?? [],
       settledAt: c.status === "settled" || c.status === "void" ? c.settledAt : null,
-      myPoints: c.status === "settled" ? (myPointsOf.get(c.id) ?? null) : null,
-      rightCount: c.status === "settled" ? pickers.filter((p) => p.optionKey === c.result).length : null,
-      counted: c.status === "settled" ? pickers.length >= MIN_PICKERS : null,
+      myPoints: v.canSeeSplit && c.status === "settled" ? (myPointsOf.get(c.id) ?? null) : null,
+      rightCount: v.canSeeSplit && c.status === "settled" ? pickers.filter((p) => p.optionKey === c.result).length : null,
+      counted: v.canSeeSplit && c.status === "settled" ? pickers.length >= MIN_PICKERS : null,
       canHide: false,
       canReport: c.authorId !== user.id && !reportedByMe.has(c.id),
       authorId: c.authorId,

@@ -26,7 +26,7 @@ export default function Privacy() {
           access at Apple.
         </li>
         <li><strong>Your name</strong>, and the name you use in each group, so friends know who’s who.</li>
-        <li><strong>What you do in groups</strong>: calls you make, your picks, results you enter, disputes and votes, reports and blocks. Your group sees calls and, after a call is settled, who picked what. Before picks close, nobody sees how anyone picked.</li>
+        <li><strong>What you do in groups</strong>: calls you make, your picks, results you enter, disputes and votes, reports and blocks. Your group sees percentages when everyone eligible has picked or time runs out. For groups with named invites, everyone on the list must join before we show percentages or final results. Individual picks aren’t shown. Comments are anonymous to the group. We store the author’s account ID for deletion, blocking and safety reports.</li>
         <li><strong>Points and rankings</strong>, worked out from settled calls.</li>
         <li>
           <strong>Your Who’ll Pro subscription</strong>, if you buy one: Apple tells us which plan, its transaction
@@ -97,7 +97,7 @@ export default function Privacy() {
         <li>Hide a call about you with one tap; report or block anyone.</li>
         <li>
           <strong>Delete your account</strong> in <Link href="/settings">Settings</Link>. It removes your account, names,
-          picks, votes, points, notifications and subscription records straight away, ends Who’ll’s access to your Apple sign-in,
+          picks, comments, votes, points, notifications and subscription records straight away, ends Who’ll’s access to your Apple sign-in,
           and takes down calls about you. Calls you wrote stay for your friends, shown as by “Former member”. Call
           invites you shared stop working. A Who’ll Pro subscription is billed by Apple, so cancel it there too.
         </li>

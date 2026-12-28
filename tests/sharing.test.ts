@@ -75,7 +75,7 @@ describe("sharing results", () => {
     const id = await settled(u, groupId, { text: "Will Bo finish the marathon?", subjectId: u.Bo.id }, [[u.Ada, "yes"], [u.Cem, "no"]], "yes");
     const [hidden] = await callsForMember(db, u.Bo, groupId, at(29));
     expect(hidden).toMatchObject({
-      canHide: true, text: "", options: [], result: null, proposedResult: null, whoPicked: null,
+      canHide: true, text: "", options: [], result: null, proposedResult: null, comments: [],
       rightCount: null, split: null, voteTally: null, canShare: false, canVote: false, canSettle: false,
     });
     expect((await callsForMember(db, u.Cem, groupId, at(29)))[0].result).toBe("yes");

@@ -1,3 +1,5 @@
+import { blockUser, reportCall } from "@/server/moderation";
+import { changeComment } from "@/server/comments";
 import { beforeAll, describe, expect, it } from "vitest";
 import { cancelCall, createCall, pick, unpick, type NewCall } from "@/server/calls";
 import { callsForMember } from "@/server/call-views";
@@ -186,5 +188,69 @@ describe("names", () => {
     await leaveGroup(db, cem, groupId, at(1));
     const labels = (await viewOf(ada, groupId, id, at(2))).options.map((o) => o.label);
     expect(labels).toContain("Cem"); // still listed with the name they had while a member
+  });
+});
+
+describe("anonymous group breakdown", () => {
+  it("reveals only when everyone eligible picked and hides again on withdrawal", async () => {
+    const { ada, bo, cem, groupId } = await setup();
+    const id = await createCall(db, ada, groupId, yesNo({ subjectId: cem.id }), T0);
+    await pick(db, bo, id, "yes", at(1));
+    expect((await viewOf(bo, groupId, id, at(2))).split).toBeNull();
+    await pick(db, ada, id, "no", at(2));
+    expect((await viewOf(bo, groupId, id, at(3))).split).toEqual({ yes: 1, no: 1 });
+    expect((await viewOf(cem, groupId, id, at(3))).split).toBeNull();
+    await unpick(db, ada, id, at(4));
+    expect((await viewOf(bo, groupId, id, at(5))).split).toBeNull();
+  });
+  it("a departed voter cannot stand in for an active friend", async () => {
+    const { ada, bo, cem, groupId } = await setup();
+    const id = await createCall(db, ada, groupId, yesNo(), T0);
+    await pick(db, bo, id, "yes", at(1));
+    await pick(db, ada, id, "no", at(1));
+    await leaveGroup(db, bo, groupId, at(2));
+    expect((await viewOf(ada, groupId, id, at(3))).split).toBeNull();
+    await pick(db, cem, id, "no", at(4));
+    expect((await viewOf(ada, groupId, id, at(5))).split).toEqual({ no: 2 });
+  });
+});
+
+describe("anonymous comments", () => {
+  it("respects blocks and rejects stale forms for hidden calls", async () => {
+    const { ada, bo, cem, groupId } = await setup();
+    const id = await createCall(db, ada, groupId, yesNo({ subjectId: cem.id }), T0);
+    const post = { op: "comment", body: "We shall see" } as const;
+    await changeComment(db, bo, id, post, T0);
+    await blockUser(db, ada, bo.id, at(1));
+    expect((await viewOf(ada, groupId, id)).comments).toEqual([]);
+    await reportCall(db, cem, id, "about_me", at(2));
+    await expect(changeComment(db, bo, id, post, at(3))).rejects.toMatchObject({ code: "not_found" });
+  });
+
+  it("keeps identities off the wire and enforces access and ownership", async () => {
+    const { ada, bo, cem, groupId } = await setup();
+    const id = await createCall(db, ada, groupId, yesNo({ subjectId: cem.id }), T0);
+    const post = { op: "comment", body: "  Calling it now!  " } as const;
+    const outsider = (await signUp(db, "Eve")).user;
+    for (const u of [cem, outsider]) {
+      await expect(changeComment(db, u, id, post, T0)).rejects.toMatchObject({ code: "not_found" });
+    }
+    await changeComment(db, bo, id, post, T0);
+    const view = await viewOf(ada, groupId, id);
+    expect(view.comments).toEqual([{ id: expect.any(String), body: "Calling it now!", mine: false }]);
+    expect(JSON.stringify(view)).not.toContain(bo.id);
+    expect((await viewOf(cem, groupId, id)).comments).toEqual([]);
+    const remove = { op: "deleteComment", id: view.comments[0].id } as const;
+    await expect(changeComment(db, ada, id, remove, T0)).rejects.toThrow();
+    await changeComment(db, bo, id, remove, T0);
+    expect((await viewOf(ada, groupId, id)).comments).toEqual([]);
+    await changeComment(db, bo, id, post, at(1));
+    const [mine] = (await viewOf(bo, groupId, id)).comments;
+    expect(mine.mine).toBe(true);
+    await changeComment(db, ada, id, { op: "reportComment", id: mine.id }, at(2));
+    expect((await viewOf(bo, groupId, id)).comments).toEqual([]);
+    for (const body of [" ", "a".repeat(241)]) {
+      await expect(changeComment(db, bo, id, { op: "comment", body }, T0)).rejects.toThrow();
+    }
   });
 });
