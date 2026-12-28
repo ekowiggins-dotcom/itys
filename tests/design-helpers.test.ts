@@ -50,10 +50,16 @@ describe("friendly times", () => {
   });
 });
 
-import { percentages } from "@/lib/percentages";
+import { leadingShare, percentages } from "@/lib/percentages";
 
 it("shows equal percentages for ties, including thirds and zeros", () => {
   expect(percentages([1, 1, 1, 0])).toEqual([33.3, 33.3, 33.3, 0]);
   expect(percentages([1, 2])).toEqual([33.3, 66.7]);
   expect(percentages([0, 0])).toEqual([0, 0]);
+});
+
+it("only names an outright leader and rounds the poster separately", () => {
+  expect(leadingShare([1, 5, 1, 1])).toEqual({ index: 1, tied: 1, percent: 63 });
+  expect(leadingShare([2, 0, 2])).toEqual({ index: null, tied: 2, percent: 50 });
+  expect(leadingShare([0, 0])).toBeNull();
 });

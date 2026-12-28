@@ -24,12 +24,13 @@ test("anonymous discussion and early group split across friends", async ({ page,
   await friend.waitForLoadState("networkidle");
   const second = friend.locator(".call").filter({ hasText: question });
   await second.getByRole("button", { name: "No", exact: true }).click();
-  await expect(second.locator(".breakdown")).toContainText("66.7%");
-  await expect(card.locator(".breakdown")).toContainText("33.3%", { timeout: 20000 });
+  await expect(second.locator(".breakdown")).toContainText("67%");
+  await expect(card.locator(".breakdown")).toContainText("67%", { timeout: 20000 });
   await audit(friend, info, "split-dark", 320);
   await second.evaluate(el => el.scrollIntoView({ block: "center" }));
   await second.screenshot({ style: "nextjs-portal { display: none !important; }", path: info.outputPath("group-split.png") });
   await second.locator(".breakdown").click();
+  await friend.waitForURL(/\/reveal\//);
   await expect(friend.locator(".tally li").first()).toContainText("No");
   await expect(friend.locator(".tally li").first()).toContainText("66.7%");
   await expect(friend.locator(".tally li").first()).toContainText("Your pick");
@@ -37,10 +38,10 @@ test("anonymous discussion and early group split across friends", async ({ page,
   await audit(friend, info, "live-chart", 320);
   await friend.locator(".reveal").screenshot({ style: "nextjs-portal { display: none !important; }", path: info.outputPath("chart.png") });
   await friend.getByRole("link", { name: "← Calls" }).click();
-  await expect(second.locator(".edit-pick")).toContainText("No");
+  await expect(second.locator(".lead-poster")).toContainText("No");
   await second.locator(".edit-pick").click();
   await friend.getByRole("dialog", { name: "Change my pick" }).getByRole("button", { name: "Yes" }).click();
-  await expect(second.locator(".edit-pick")).toContainText("Yes");
+  await expect(second.locator(".lead-poster")).toContainText("Yes");
   await second.locator(".discuss").click();
   const thread = friend.getByRole("dialog", { name: "Anonymous comments" });
   await expect(thread.locator(".bubble")).toContainText("Anonymous");
@@ -67,7 +68,15 @@ test("anonymous discussion and early group split across friends", async ({ page,
 test("eight candidates share a baseline and scroll inside the chart", async ({ page }, info) => {
   await signIn(page, "chart-nina@example.com");
   await openGroup(page, "Midnight crew");
+  const poster = page.locator(".lead-poster");
+  await expect(poster).toContainText("Arda");
+  await expect(poster).toContainText("63%");
+  await expect(page.locator(".breakdown")).not.toContainText(/Mia|Nina|Oscar|12.5%/);
+  await audit(page, info, "leader-poster", 390);
+  await page.locator(".call").evaluate(el => el.scrollIntoView({ block: "center" }));
+  await page.locator(".call").screenshot({ style: "nextjs-portal { display: none !important; }", path: info.outputPath("poster.png") });
   await page.locator(".breakdown").click();
+  await page.waitForURL(/\/reveal\//);
   const chart = page.locator(".poll-scroll");
   await expect(chart.locator("li")).toHaveCount(8);
   await audit(page, info, "candidate-chart", 390);
@@ -76,7 +85,7 @@ test("eight candidates share a baseline and scroll inside the chart", async ({ p
     return { bottom: rect.bottom, height: rect.height };
   }));
   expect(new Set(bars.map(b => b.bottom)).size).toBe(1);
-  expect(bars[0].height).toBeCloseTo(bars[1].height * 2, 0);
+  expect(bars[0].height).toBeCloseTo(bars[1].height * 5, 0);
   expect(bars[2].height).toBe(bars[3].height);
   expect(bars[7].height).toBe(0);
   await page.locator(".reveal").screenshot({ style: "nextjs-portal { display: none !important; }", path: info.outputPath("candidates.png") });

@@ -2,7 +2,7 @@
 
 import { useActionState, useState } from "react";
 import { Discussion } from "./Discussion";
-import { percentages } from "@/lib/percentages";
+import { leadingShare } from "@/lib/percentages";
 import { callAction } from "../../actions";
 import { ShareLink } from "../../ui";
 import { Avatar } from "../../components/Avatar";
@@ -90,7 +90,7 @@ export function CallCard({
   const [disputeOpen, setDisputeOpen] = useState(false);
   const hasMenu = (call.canPick && !!call.myPick) || call.canCancel || call.canReport;
   const details = reveal ?? (call.myPick && call.canPick ? `/reveal/${groupId}/${call.id}` : null);
-  const shares = call.split && call.pickCount ? percentages(call.options.map(o => call.split?.[o.key] ?? 0)) : null;
+  const leader = !final && call.split ? leadingShare(call.options.map(o => call.split?.[o.key] ?? 0)) : null;
   const labelOf = (key: string | null) =>
     key === VOID ? "Called off (didn't happen or unclear)" : (call.options.find((o) => o.key === key)?.label ?? "");
 
@@ -194,24 +194,39 @@ export function CallCard({
 
       {reveal && (
         <Link href={reveal} prefetch={false} className="breakdown" onClick={() => void haptic("light")}>
-          <div className="split-heading">
-            <strong>{final ? "Reveal result" : "View group split"} →</strong>
-            <span>{call.locked ? `${call.pickCount} picked` : "Everyone’s in"}</span>
-          </div>
-          {!final && shares && <>
-            <div className="mini-track" aria-hidden="true">
-              {shares.map((pct, i) => <span key={i} data-tone={i % 8} style={{ width: `${pct}%` }} />)}
-            </div>
-            <div className="mini-labels">
-              {call.options.map((o, i) => <span key={o.key} data-tone={i % 8}>{o.label} {shares[i]}%</span>)}
-            </div>
-          </>}
-          {final && <span className="small">See the answer and how the group picked</span>}
+          {leader ? (
+            <>
+              <div className="lead-poster">
+                <div>
+                  <span className="lead-kicker">
+                    <svg width="20" height="18" viewBox="0 0 24 20" fill="currentColor" aria-hidden="true">
+                      <path d="M1 3l6 5 5-8 5 8 6-5-3 12H4zm3 14h16v2H4z" />
+                    </svg>
+                    {leader.index === null ? "Tied for first" : "Leading"}
+                  </span>
+                  <strong>{leader.index === null ? (leader.tied === 2 ? "It’s a tie" : `${leader.tied}-way tie`) : call.options[leader.index].label}</strong>
+                </div>
+                <b>{leader.percent}<span>%</span></b>
+              </div>
+              <div className="lead-footer">
+                <span>{call.pickCount} {call.pickCount === 1 ? "pick" : "picks"}</span>
+                <strong>View group split →</strong>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="split-heading">
+                <strong>{final ? "Reveal result" : "View group split"} →</strong>
+                <span>{call.pickCount} picked</span>
+              </div>
+              {final && <span className="small">See the answer and how the group picked</span>}
+            </>
+          )}
         </Link>
       )}
       {reveal && call.canPick && (
         <Sheet title="Change my pick" trigger={open => (
-          <button type="button" className="link edit-pick" onClick={open}>Your pick · {labelOf(call.myPick)} · Change</button>
+          <button type="button" className="link edit-pick" onClick={open}>Change my pick</button>
         )}>
           {close => <form action={action} className="options" onSubmit={close}>
             {hidden}
