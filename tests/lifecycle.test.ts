@@ -144,7 +144,7 @@ describe("settling", () => {
     expect(r.nextActionAt).toBeNull();
 
     const v = await view(Ada, groupId, id, at(EVENT + 24));
-    expect(v.whoPicked).toEqual({ yes: ["Bo"], no: ["Ada"] });
+    expect(v).not.toHaveProperty("whoPicked");
   });
 
   it("can be settled as void (didn't happen / unclear)", async () => {

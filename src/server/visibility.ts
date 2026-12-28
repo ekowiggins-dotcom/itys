@@ -20,6 +20,7 @@ export function isProtectedSubject(call: CallSubjects, userId: string) {
 }
 
 export type CallState = CallSubjects & {
+  allPicked?: boolean;
   lockAt: Date;
   status: CallStatus;
   subjectPlaceId?: string | null;
@@ -46,10 +47,8 @@ export type CallVisibility = {
   canSeePickCount: boolean;
   /** Your own pick. */
   canSeeOwnPick: boolean;
-  /** How the group split across answers. Only once picks are closed, so nobody can pick by the crowd. */
+  /** How the group split across answers. After everyone picks or the deadline passes. */
   canSeeSplit: boolean;
-  /** Which person picked what. Only once the result is final. */
-  canSeeWhoPicked: boolean;
   /** How a dispute vote went. Only once the vote is over, so nobody votes with the crowd. */
   canSeeVoteTally: boolean;
   /** Whether this viewer may pick or change their pick right now. */
@@ -108,8 +107,7 @@ export function callVisibility(call: CallState, viewer: Viewer, now: Date): Call
     canSeeCall: member,
     canSeePickCount: member && call.status !== "cancelled",
     canSeeOwnPick: member,
-    canSeeSplit: member && LIVE.includes(call.status) && locked,
-    canSeeWhoPicked: member && call.status === "settled",
+    canSeeSplit: member && LIVE.includes(call.status) && (locked || !!call.allPicked),
     canSeeVoteTally: member && final,
     canPick: member && call.status === "active" && !locked,
     canShare: member && call.status === "settled" && sharerIsAllowed(call, userId),

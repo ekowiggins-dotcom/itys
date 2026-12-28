@@ -1,3 +1,4 @@
+import { changeComment } from "@/server/comments";
 import { beforeAll, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { signUp, testDb } from "./helpers";
@@ -118,6 +119,7 @@ describe("reserved names and private votes", () => {
     expect((await callsForMember(db, leo, id, at(0))).find((c) => c.id === callId)).toMatchObject({ text: item.text, subject: "Maya", canPick: true });
     await pick(db, host, callId, "yes", at(1));
     await pick(db, leo, callId, "no", at(1));
+    await changeComment(db, leo, callId, { op: "comment", body: "Training for the marathon!" }, at(1));
     await runDueCalls(db, at(2));
     const [c] = await db.select().from(calls).where(eq(calls.id, callId));
     await proposeResult(db, c.settlerId === host.id ? host : leo, callId, "yes", at(3));
@@ -126,7 +128,7 @@ describe("reserved names and private votes", () => {
     await claimInvite(db, maya, M.link, M.placeId, ip(), at(29));
     const view = (await callsForMember(db, maya, id, at(29))).find((x) => x.id === callId)!;
     expect(view).toMatchObject({ isAboutMe: true, canHide: true, status: "settled", text: "", result: null, proposedResult: null,
-      options: [], split: null, whoPicked: null, voteTally: null, canVote: false, canPick: false });
+      options: [], split: null, comments: [], voteTally: null, canVote: false, canPick: false });
     expect(JSON.stringify([view, await inbox(db, maya)])).not.toContain("marathon");
     expect((await callsForMember(db, leo, id, at(29))).find((x) => x.id === callId)?.result).toBe("yes");
     await reportCall(db, maya, callId, "about_me", at(29));

@@ -1,0 +1,43 @@
+import { expect, test } from "@playwright/test";
+import { audit, AUTH_FILE, openGroup, signIn } from "./helpers";
+import { APP_USER_AGENT } from "./app-agent";
+
+test.use({ storageState: AUTH_FILE, userAgent: APP_USER_AGENT });
+test("anonymous discussion and early group split across friends", async ({ page, browser }, info) => {
+  const url = await openGroup(page, "Demo flat");
+  const question = "Will Cem cook dinner this week?";
+  const card = page.locator(".call").filter({ hasText: question });
+  await card.getByRole("button", { name: "Yes", exact: true }).click();
+  await expect(card).toContainText("2 of 3 picked");
+  await expect(card.locator(".breakdown")).toHaveCount(0);
+  await card.locator(".discuss").click();
+  const sheet = page.getByRole("dialog", { name: "Anonymous comments" });
+  await sheet.getByRole("textbox").fill("I saw the shopping list 👀");
+  await sheet.getByText("Post anonymously").click();
+  await expect(sheet.locator(".own")).toContainText("shopping list");
+  await sheet.getByText("Done").click();
+
+  const ctx = await browser.newContext({ userAgent: APP_USER_AGENT, viewport: { width: 320, height: 880 }, colorScheme: "dark" });
+  const friend = await ctx.newPage();
+  await signIn(friend, "bo@example.com", new URL(url).pathname);
+  const second = friend.locator(".call").filter({ hasText: question });
+  await second.getByRole("button", { name: "No", exact: true }).click();
+  await expect(second.locator(".breakdown")).toContainText("67%");
+  await expect(card.locator(".breakdown")).toContainText("33%", { timeout: 20000 });
+  await audit(friend, info, "split-dark", 320);
+  await second.evaluate(el => el.scrollIntoView({ block: "center" }));
+  await second.screenshot({ path: info.outputPath("group-split.png") });
+  await second.locator(".discuss").click();
+  const thread = friend.getByRole("dialog", { name: "Anonymous comments" });
+  await expect(thread.locator(".bubble")).toContainText("Anonymous");
+  await expect(thread).not.toContainText("Ada");
+  await audit(friend, info, "thread-dark", 320);
+  await thread.screenshot({ path: info.outputPath("discussion.png") });
+  await ctx.close();
+  await card.locator(".discuss").click();
+  await audit(page, info, "thread-light", 390);
+  await sheet.screenshot({ path: info.outputPath("discussion-light.png") });
+  page.once("dialog", d => d.accept());
+  await sheet.getByText("Delete", { exact: true }).click();
+  await expect(sheet.locator(".bubble")).toHaveCount(0);
+});

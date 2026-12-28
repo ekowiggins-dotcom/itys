@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { z, ZodError } from "zod";
 import * as auth from "@/server/auth";
+import { changeComment } from "@/server/comments";
 import * as calls from "@/server/calls";
 import * as lifecycle from "@/server/lifecycle";
 import * as notifications from "@/server/notifications";
@@ -359,6 +360,12 @@ export async function callAction(_: FormState, form: FormData): Promise<FormStat
   try {
     const db = await getDb();
     const op = str(form, "op");
+    if (op === "comment" || op === "deleteComment" || op === "reportComment") {
+      const id = await changeComment(db, user, callId, op === "comment"
+        ? { op, body: str(form, "body") } : { op, id: str(form, "commentId") });
+      revalidatePath(`/groups/${id}`, "layout");
+      return { ok: op === "comment" ? "Posted anonymously" : op === "reportComment" ? "Reported and hidden" : "Deleted" };
+    }
     if (op === "pick") await calls.pick(db, user, callId, str(form, "option"));
     else if (op === "unpick") await calls.unpick(db, user, callId);
     else if (op === "cancel") await calls.cancelCall(db, user, callId);

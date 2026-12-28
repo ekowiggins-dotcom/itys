@@ -82,7 +82,7 @@ export function GroupChrome({
 
   return (
     <>
-      {path === base && renewalNotice && <RequestRefresh silent />}
+      {path === base && <RequestRefresh silent />}
       <Sheet title="New call" open={open} onClose={() => setOpen(false)}>
         {renewalNotice ?? (
           <NewCallForm groupId={groupId} members={members} onDone={done} />

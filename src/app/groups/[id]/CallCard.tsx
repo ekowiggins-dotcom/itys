@@ -1,6 +1,8 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import { Discussion } from "./Discussion";
+import { percentages } from "@/lib/percentages";
 import { callAction } from "../../actions";
 import { ShareLink } from "../../ui";
 import { Avatar } from "../../components/Avatar";
@@ -87,7 +89,7 @@ export function CallCard({
   const [menuOpen, setMenuOpen] = useState(false);
   const [disputeOpen, setDisputeOpen] = useState(false);
   const hasMenu = (call.canPick && !!call.myPick) || call.canCancel || call.canShare || call.canReport;
-  const total = call.split ? Object.values(call.split).reduce((a, b) => a + b, 0) : 0;
+  const shares = call.split && call.pickCount ? percentages(call.options.map(o => call.split?.[o.key] ?? 0)) : null;
   const labelOf = (key: string | null) =>
     key === VOID ? "Called off (didn't happen or unclear)" : (call.options.find((o) => o.key === key)?.label ?? "");
 
@@ -194,16 +196,32 @@ export function CallCard({
       <p className="call-text">{call.text}</p>
       {call.subject && <p className="muted small">About {call.subject}</p>}
       {!inRound && call.canPick && !call.myPick && (
-        <Tip id="pick">Make your pick. Picks stay secret until they close, then you’ll see the split.</Tip>
+        <Tip id="pick">Make your pick. Only you see your answer.</Tip>
       )}
 
-      {call.kind === "member" ? (
+      {shares ? (
+        <form action={action} className="breakdown" onSubmit={() => void haptic("light")}>
+          {hidden}
+          <input type="hidden" name="op" value="pick" />
+          <div className="split-heading">
+            <strong>Group split</strong>
+            <span>{call.locked ? `${call.pickCount} picked` : "Everyone’s in"}</span>
+          </div>
+          {call.options.map((o, i) => (
+            <button key={o.key} name="option" value={o.key} disabled={!call.canPick || pending}
+              aria-pressed={call.myPick === o.key} className="share-row">
+              <span>{o.label}{call.myPick === o.key && <small> · You</small>}{call.result === o.key && <small> · Correct</small>}</span>
+              <strong>{shares[i]}%</strong>
+              <span className="share-track" aria-hidden="true"><span style={{ width: `${shares[i]}%` }} /></span>
+            </button>
+          ))}
+          {call.canPick && <p className="small">Tap an answer to change your pick.</p>}
+        </form>
+      ) : call.kind === "member" ? (
         <form action={action} className="people-options" onSubmit={() => void haptic("light")}>
           {hidden}
           <input type="hidden" name="op" value="pick" />
           {call.options.map((o) => {
-            const n = call.split?.[o.key] ?? 0;
-            const pct = total ? Math.round((n / total) * 100) : 0;
             const mine = call.myPick === o.key;
             const correct = call.result === o.key;
             return (
@@ -215,14 +233,13 @@ export function CallCard({
                 disabled={!call.canPick || pending}
                 className={`person${mine ? " mine" : ""}${correct ? " correct" : ""}`}
                 aria-pressed={mine}
-                aria-label={`${o.label}${call.split ? `, ${pct}%` : ""}${mine ? ", your pick" : ""}${correct ? ", correct answer" : ""}`}
+                aria-label={`${o.label}${mine ? ", your pick" : ""}${correct ? ", correct answer" : ""}`}
               >
                 <Avatar name={o.label} color={faces[o.key]} size={52} />
                 <span>
                   {correct ? "🏆 " : ""}
                   {o.label}
                 </span>
-                {call.split && <span className="pct">{pct}%</span>}
               </button>
             );
           })}
@@ -232,8 +249,6 @@ export function CallCard({
         {hidden}
         <input type="hidden" name="op" value="pick" />
         {call.options.map((o) => {
-          const n = call.split?.[o.key] ?? 0;
-          const pct = total ? Math.round((n / total) * 100) : 0;
           const mine = call.myPick === o.key;
           const correct = call.result === o.key;
           return (
@@ -245,37 +260,25 @@ export function CallCard({
               disabled={!call.canPick || pending}
               className={`option${mine ? " mine" : ""}${correct ? " correct" : ""}`}
               aria-pressed={mine}
-              aria-label={`${o.label}${call.split ? `, ${pct}%` : ""}${mine ? ", your pick" : ""}${correct ? ", correct answer" : ""}`}
+              aria-label={`${o.label}${mine ? ", your pick" : ""}${correct ? ", correct answer" : ""}`}
             >
-              {call.split && <span className="bar" style={{ width: `${pct}%` }} />}
               <span className="option-label">
                 {correct ? "🏆 " : ""}
                 {o.label}
                 {mine ? " ✓" : ""}
-                {call.whoPicked?.[o.key] && <span className="who"> · {call.whoPicked[o.key].join(", ")}</span>}
               </span>
-              {call.split && <span className="pct">{pct}%</span>}
             </button>
           );
         })}
       </form>
       )}
-      {call.kind === "member" && call.whoPicked && (
-        <p className="small muted">
-          {Object.entries(call.whoPicked)
-            .map(([k, names]) => `${names.join(", ")} → ${call.options.find((o) => o.key === k)?.label ?? ""}`)
-            .join(" · ")}
+      {!shares && call.pickCount !== null && (
+        <p className="muted small">
+          {call.locked ? `${call.pickCount} picked` :
+            `${call.pickCount} of ${call.eligibleCount} picked · See the split when everyone picks or time runs out.`}
         </p>
       )}
-
-      <p className="muted small">
-        {inRound ? "Tap to pick. Your answer stays secret until picks close." : (
-          <>
-            {call.pickCount !== null && `${call.pickCount} of ${call.eligibleCount} picked`}
-            {!call.locked && call.pickCount !== null && " · the split shows when picks close"}
-          </>
-        )}
-      </p>
+      <Discussion groupId={groupId} call={call} />
 
       {call.canInvite && (
         <form action={action} className="row">

@@ -7,7 +7,7 @@ This is a clean rebuild, made step by step:
 | Step | What | Status |
 |---|---|---|
 | 1 | Sign-in (Sign in with Apple, in the app), groups, invites | ✅ |
-| 2 | Calls and picks (split hidden until lock) | ✅ |
+| 2 | Calls and picks (anonymous split after everyone picks or time runs out) | ✅ |
 | 3 | Settling, disputes, votes, job runner | ✅ |
 | 4 | Scoring and weekly ranking | ✅ |
 | 5 | Notifications (outbox) | ✅ |

@@ -540,3 +540,13 @@ export const waitlist = pgTable("waitlist", {
   content: text("content"),
   createdAt: createdAt(),
 });
+
+// Author is retained for deletion, safety and blocks. Never expose it to group members.
+export const comments = pgTable("call_comments", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  callId: uuid("call_id").notNull().references(() => calls.id, { onDelete: "cascade" }),
+  authorId: uuid("author_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  body: text("body").notNull(),
+  createdAt: createdAt(),
+  reportedAt: ts("reported_at"),
+}, (t) => [index("comments_call").on(t.callId, t.createdAt), index("comments_author").on(t.authorId)]);

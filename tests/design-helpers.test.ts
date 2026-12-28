@@ -49,3 +49,11 @@ describe("friendly times", () => {
     expect(urgency(new Date(now.getTime() - 1), now)).toBe("past");
   });
 });
+
+import { percentages } from "@/lib/percentages";
+
+it("allocates 100 percentage points across all answers, including ties and zeros", () => {
+  expect(percentages([1, 1, 1, 0])).toEqual([34, 33, 33, 0]);
+  expect(percentages([1, 2])).toEqual([33, 67]);
+  expect(percentages([0, 0])).toEqual([0, 0]);
+});

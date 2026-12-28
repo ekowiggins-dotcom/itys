@@ -31,7 +31,7 @@ export function SendList({ groupId, url, text, name, auto }: { groupId: string; 
       <p>
         <strong>{!name ? "Invite your friends" : auto ? `Your ${name} list is live 🎉` : "It’s just you so far"}</strong>
         <br />
-        {name ? "Share the list with your group chat. Everyone answers in secret until picks close." : "This link lets friends join your group. Your drafts stay private."}
+        {name ? "Share the list with your group chat. Only the group split is shown, once everyone picks or time runs out." : "This link lets friends join your group. Your drafts stay private."}
       </p>
       <a href={whatsapp} className="btn whatsapp" target="_blank" rel="noreferrer">
         Invite on WhatsApp

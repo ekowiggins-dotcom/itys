@@ -162,6 +162,13 @@
       "when": 1798300930402,
       "tag": "0022_complimentary_pro",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1798454201964,
+      "tag": "0023_overrated_pandemic",
+      "breakpoints": true
     }
   ]
 }

@@ -124,7 +124,7 @@ export default async function CallInvite({ params, searchParams }: PageProps<"/c
         </p>
       )}
       {!ready ? (
-        <p className="muted small">Tap your pick. Nobody sees it until picks close.</p>
+        <p className="muted small">Tap your pick. Your answer stays private.</p>
       ) : p.full ? (
         <p className="error">This group is full.</p>
       ) : !user && !inApp ? (
