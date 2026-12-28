@@ -11,6 +11,8 @@ test("anonymous discussion and early group split across friends", async ({ page,
   await card.getByRole("button", { name: "Yes", exact: true }).click();
   await expect(card).toContainText("2 of 3 picked");
   await expect(card.locator(".breakdown")).toHaveCount(0);
+  await expect(card.locator(".wait-track .filled")).toHaveCount(2);
+  await card.screenshot({ style: "nextjs-portal { display: none !important; }", path: info.outputPath("voting.png") });
   await card.locator(".discuss").click();
   const sheet = page.getByRole("dialog", { name: "Anonymous comments" });
   await sheet.getByRole("textbox").fill("I saw the shopping list 👀");

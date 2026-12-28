@@ -2921,15 +2921,27 @@ button.discuss {
 @keyframes tally-fill { from { height: 0; } }
 @keyframes answer-in { from { opacity: 0; transform: translateY(14px) scale(.96); } }
 
-.invite-lock {
+.wait-poster {
   display: grid;
-  gap: 4px;
+  gap: 8px;
   margin: 12px 0 4px;
-  padding: 12px 14px;
-  background: var(--surface-2);
-  border-radius: 14px;
-  color: var(--text);
-  font-size: 14px;
+  padding: 14px 16px;
+  background: var(--bg);
+  border-radius: var(--r);
 }
-.invite-lock strong { font-family: var(--font-display); }
-.invite-lock span { color: var(--muted); }
+.wait-poster strong {
+  font: 700 21px/1.12 var(--font-display);
+  letter-spacing: -.03em;
+  text-wrap: balance;
+}
+.invite-lock {
+  grid-template-columns: 1fr 26%;
+  align-items: center;
+  column-gap: 12px;
+}
+.invite-lock svg { width: 100%; max-width: 80px; justify-self: end; color: var(--brand-ink); }
+.wait-note { grid-column: 1 / -1; color: var(--muted); font-size: 14px; line-height: 1.35; }
+.wait-track { display: flex; gap: 4px; margin: 2px 0; }
+.wait-track i { flex: 1; height: 8px; background: var(--line-2); border-radius: var(--r-pill); }
+.wait-track .filled { background: var(--edge); }
+.wait-track progress { width: 100%; height: 10px; accent-color: var(--edge); }

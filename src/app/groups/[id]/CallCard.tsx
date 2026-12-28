@@ -35,7 +35,7 @@ function stageChip(call: CallView, t: Times): { text: string; tone?: "soon" | "l
   if (call.canVote) return { text: `Vote until ${t.voteCloses}`, tone: "soon" };
   if (call.canDispute) return { text: `Check by ${t.disputeEnds}`, tone: "later" };
   if (call.canPick && !call.myPick) return { text: `Pick by ${t.lock}`, tone: t.lockUrgency };
-  if (call.status === "settled" && call.pendingInvites) return { text: "Reveal locked", tone: "later" };
+  if (call.status === "settled" && call.pendingInvites) return { text: "Waiting for friends" };
   if (call.status === "settled") return { text: "Settled", tone: "done" };
   if (call.status === "void") return { text: "Called off" };
   if (call.status === "disputed") return { text: `Vote until ${t.voteCloses}`, tone: "soon" };
@@ -62,6 +62,45 @@ export function PrivateCallCard({ groupId, callId }: { groupId: string; callId: 
         <button className="link" name="op" value="hide" disabled={pending}>Hide this call</button>
         {state?.error && <p className="error" role="alert">{state.error}</p>}
       </form>
+    </div>
+  );
+}
+
+function WaitingPoster({ call }: { call: CallView }) {
+  const { pendingInvites, pickCount, eligibleCount, locked } = call;
+  const waiting = pendingInvites > 0;
+  if (!waiting && locked) return <p className="small muted">Poll closed · {pickCount} picked</p>;
+
+  return (
+    <div className={waiting ? "wait-poster invite-lock" : "wait-poster"}>
+      <strong>{waiting
+        ? `Waiting for ${pendingInvites} ${pendingInvites === 1 ? "friend" : "friends"} to join`
+        : `${pickCount} of ${eligibleCount} picked`}</strong>
+      {waiting ? (
+        <svg viewBox="0 0 80 52" aria-hidden="true" fill="var(--brand-ink)">
+          <g transform="rotate(-12 26 27)">
+            <circle cx="26" cy="27" r="23" fill="var(--coral)" />
+            <ellipse cx="15" cy="23" rx="2.3" ry="4.6" />
+            <ellipse cx="26" cy="23" rx="2.3" ry="4.6" />
+            <path d="M14 33q6 7 13 0" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
+          </g>
+          <g transform="rotate(10 57 30)">
+            <circle cx="57" cy="30" r="20" fill="var(--lime)" stroke="var(--bg)" strokeWidth="3" />
+            <ellipse cx="48" cy="27" rx="2" ry="4"/>
+            <ellipse cx="58" cy="27" rx="2" ry="4"/>
+            <circle cx="53" cy="37" r="3"/>
+          </g>
+        </svg>
+      ) : eligibleCount > 0 && (
+        <div className="wait-track" aria-hidden="true">
+          {eligibleCount <= 16 ? Array.from({ length: eligibleCount }, (_, i) => (
+            <i key={i} className={i < (pickCount ?? 0) ? "filled" : undefined} />
+          )) : <progress max={eligibleCount} value={pickCount ?? 0} />}
+        </div>
+      )}
+      <span className="wait-note">{waiting
+        ? "The reveal waits for everyone on the invite list."
+        : "See the split when everyone picks or time runs out."}</span>
     </div>
   );
 }
@@ -294,16 +333,8 @@ export function CallCard({
         })}
       </form>
       ))}
-      {call.pendingInvites > 0 && call.status !== "void" ? (
-        <p className="invite-lock">
-          <strong>Waiting for {call.pendingInvites} {call.pendingInvites === 1 ? "friend" : "friends"} to join</strong>
-          <span>{call.pickCount} picked · The reveal stays locked until everyone on the list joins.</span>
-        </p>
-      ) : !reveal && call.pickCount !== null && (
-        <p className="muted small">
-          {call.locked ? `${call.pickCount} picked` :
-            `${call.pickCount} of ${call.eligibleCount} picked · See the split when everyone picks or time runs out.`}
-        </p>
+      {!reveal && call.status !== "void" && (call.pendingInvites > 0 || call.pickCount !== null) && (
+        <WaitingPoster call={call} />
       )}
       <Discussion groupId={groupId} call={call} />
 
