@@ -5,6 +5,7 @@ import { APP_USER_AGENT } from "./app-agent";
 test.use({ storageState: AUTH_FILE, userAgent: APP_USER_AGENT });
 test("anonymous discussion and early group split across friends", async ({ page, browser }, info) => {
   const url = await openGroup(page, "Demo flat");
+  await page.waitForLoadState("networkidle");
   const question = "Will Cem cook dinner this week?";
   const card = page.locator(".call").filter({ hasText: question });
   await card.getByRole("button", { name: "Yes", exact: true }).click();
@@ -20,6 +21,7 @@ test("anonymous discussion and early group split across friends", async ({ page,
   const ctx = await browser.newContext({ userAgent: APP_USER_AGENT, viewport: { width: 320, height: 880 }, colorScheme: "dark" });
   const friend = await ctx.newPage();
   await signIn(friend, "bo@example.com", new URL(url).pathname);
+  await friend.waitForLoadState("networkidle");
   const second = friend.locator(".call").filter({ hasText: question });
   await second.getByRole("button", { name: "No", exact: true }).click();
   await expect(second.locator(".breakdown")).toContainText("67%");
