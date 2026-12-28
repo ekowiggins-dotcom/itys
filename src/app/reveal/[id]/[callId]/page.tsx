@@ -20,9 +20,14 @@ export default async function RevealPage({ params }: PageProps<"/reveal/[id]/[ca
       <div className="reveal-nav"><Link href={`/groups/${id}#call-${callId}`}>← Calls</Link><span>{group.name}</span></div>
       <h1>{call.text}</h1>
       <section className="tally">
-        <header><span className="reveal-kicker">Waiting for picks</span></header>
-        <h2>{call.pickCount} of {call.eligibleCount} picked</h2>
-        <p>Group percentages appear when everyone picks or voting closes.</p>
+        <header><span className="reveal-kicker">{call.pendingInvites ? "Reveal locked" : "Waiting for picks"}</span></header>
+        {call.pendingInvites ? <>
+          <h2>Waiting for {call.pendingInvites} {call.pendingInvites === 1 ? "friend" : "friends"} to join</h2>
+          <p>Everyone on the invite list needs to join before the group can see the split or result.</p>
+        </> : <>
+          <h2>{call.pickCount} of {call.eligibleCount} picked</h2>
+          <p>Group percentages appear when everyone picks or voting closes.</p>
+        </>}
       </section>
       <RequestRefresh silent />
     </article>

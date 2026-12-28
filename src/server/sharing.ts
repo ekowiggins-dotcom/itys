@@ -17,16 +17,18 @@ import type { Db } from "./db/types";
 import { AppError, notFound } from "./errors";
 import { requireMember } from "./groups";
 import { hit, LIMITS } from "./rate-limit";
-import { callVisibility, publicShareAllowed } from "./visibility";
+import { callVisibility, hasPendingInvites, publicShareAllowed } from "./visibility";
 
 export async function createShareLink(db: Db, user: User, callId: string, now = new Date()) {
   if (!z.uuid().safeParse(callId).success) throw notFound("Call");
   const [c] = await db.select().from(calls).where(eq(calls.id, callId));
   if (!c) throw notFound("Call");
   await requireMember(db, user, c.groupId);
-  if (!callVisibility(c, { userId: user.id, isMember: true }, now).canShare) {
+  const pendingInvites = await hasPendingInvites(db, c.groupId);
+  if (!callVisibility({ ...c, pendingInvites }, { userId: user.id, isMember: true }, now).canShare) {
     throw new AppError(
       "forbidden",
+      pendingInvites ? "Everyone on the invite list must join before results can be shared." :
       c.subjectId || c.subjectPlaceId ? "Questions about a friend stay in the group." : c.status !== "settled" ? "You can share a call once it has a result." : "Only the person this call is about can share it.",
     );
   }
@@ -77,7 +79,7 @@ export async function publicResult(db: Db, token: string, ip: string | null, now
     .where(and(eq(members.groupId, c.groupId), isNull(members.leftAt)))
     .orderBy(asc(members.joinedAt));
   const colorKey = groupColorKey(group?.color, c.groupId);
-  if (!publicShareAllowed({ ...c, sharedBy: link.createdBy, sharerIsMember: !!sharer })) return null;
+  if (!publicShareAllowed({ ...c, pendingInvites: await hasPendingInvites(db, c.groupId), sharedBy: link.createdBy, sharerIsMember: !!sharer })) return null;
 
   const pickRows = await db.select({ userId: picks.userId, optionKey: picks.optionKey }).from(picks).where(eq(picks.callId, c.id));
   const mine = pickRows.find((p) => p.userId === link.createdBy);

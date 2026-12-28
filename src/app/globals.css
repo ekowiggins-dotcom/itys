@@ -2920,3 +2920,16 @@ button.discuss {
 }
 @keyframes tally-fill { from { height: 0; } }
 @keyframes answer-in { from { opacity: 0; transform: translateY(14px) scale(.96); } }
+
+.invite-lock {
+  display: grid;
+  gap: 4px;
+  margin: 12px 0 4px;
+  padding: 12px 14px;
+  background: var(--surface-2);
+  border-radius: 14px;
+  color: var(--text);
+  font-size: 14px;
+}
+.invite-lock strong { font-family: var(--font-display); }
+.invite-lock span { color: var(--muted); }

@@ -62,7 +62,9 @@ export default async function RankingTab({ params, searchParams }: PageProps<"/g
         </p>
       )}
 
-      {ranking.calls === 0 ? (
+      {ranking.pendingInvites ? (
+        <p className="empty">Rankings unlock when everyone on the invite list joins.</p>
+      ) : ranking.calls === 0 ? (
         <div className="empty">
           <span className="art" aria-hidden="true">
             🏆

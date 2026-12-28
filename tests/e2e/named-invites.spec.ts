@@ -180,7 +180,15 @@ test("tap to join, extra name approval and a private step in the year round", as
   const vote = sam.locator(".call", { hasText: secret });
   await vote.getByRole("button", { name: "Yes", exact: true }).click();
   await expect(vote.getByRole("button", { name: /Yes, your pick/ })).toBeVisible();
+  await expect(vote.locator(".invite-lock")).toContainText("Waiting for 1 friend to join");
+  await expect(vote.locator(".breakdown")).toHaveCount(0);
   await shot(sam, "08-vote", ".call:has-text('marathon')");
+  await vote.evaluate(el => el.scrollIntoView({ block: "center" }));
+  await vote.screenshot({ style: "nextjs-portal { display: none !important; }", path: info.outputPath("waiting.png") });
+  await vote.locator(".call-text a").click();
+  await sam.waitForURL(/\/reveal\//);
+  await expect(sam.getByText("Reveal locked")).toBeVisible();
+  await expect(sam.locator(".poll-plot, .outcome")).toHaveCount(0);
   await extra.close();
 
   const recordVideo = process.env.RECORD_ROUND ? { dir: info.outputPath("round"), size: opts.viewport } : undefined;

@@ -26,7 +26,7 @@ export default function Privacy() {
           access at Apple.
         </li>
         <li><strong>Your name</strong>, and the name you use in each group, so friends know who’s who.</li>
-        <li><strong>What you do in groups</strong>: calls you make, your picks, results you enter, disputes and votes, reports and blocks. Your group sees percentages when everyone eligible has picked or time runs out. Individual picks aren’t shown. Comments are anonymous to the group. We store the author’s account ID for deletion, blocking and safety reports.</li>
+        <li><strong>What you do in groups</strong>: calls you make, your picks, results you enter, disputes and votes, reports and blocks. Your group sees percentages when everyone eligible has picked or time runs out. For groups with named invites, everyone on the list must join before we show percentages or final results. Individual picks aren’t shown. Comments are anonymous to the group. We store the author’s account ID for deletion, blocking and safety reports.</li>
         <li><strong>Points and rankings</strong>, worked out from settled calls.</li>
         <li>
           <strong>Your Who’ll Pro subscription</strong>, if you buy one: Apple tells us which plan, its transaction

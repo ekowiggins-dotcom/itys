@@ -29,6 +29,7 @@ export type CallView = {
   myPick: string | null;
   pickCount: number | null;
   eligibleCount: number;
+  pendingInvites: number;
   /** option key → number of picks; null while hidden. */
   split: Record<string, number> | null;
 
@@ -95,8 +96,9 @@ export async function callsForMember(db: Db, user: User, groupId: string, now = 
 
   const [group] = await db.select({ namedInvites: groups.namedInvites }).from(groups).where(eq(groups.id, groupId));
   const reserved = group.namedInvites
-    ? await db.select({ id: invitePlaces.id, name: invitePlaces.name }).from(invitePlaces).where(eq(invitePlaces.groupId, groupId))
+    ? await db.select({ id: invitePlaces.id, name: invitePlaces.name, claimedAt: invitePlaces.claimedAt }).from(invitePlaces).where(eq(invitePlaces.groupId, groupId))
     : [];
+  const pendingInvites = reserved.filter(p => !p.claimedAt).length;
   const memberRows = await db
     .select({ userId: members.userId, displayName: members.displayName, leftAt: members.leftAt })
     .from(members)
@@ -136,7 +138,7 @@ export async function callsForMember(db: Db, user: User, groupId: string, now = 
     const eligible = new Set([...active].filter((id) => !isProtectedSubject(c, id)));
     const current = pickers.filter((p) => eligible.has(p.userId));
     const allPicked = eligible.size >= 2 && current.length === eligible.size;
-    const v = callVisibility({ ...c, allPicked, namedInvites: group.namedInvites }, { userId: user.id, isMember: true }, now);
+    const v = callVisibility({ ...c, allPicked, pendingInvites: pendingInvites > 0, namedInvites: group.namedInvites }, { userId: user.id, isMember: true }, now);
     // Never send the underlying question, people, vote data or result to a tagged friend's browser.
     if (v.canSeePlaceholder) return {
       id: c.id, isAboutMe: true, canHide: true, text: "", author: "", authorId: null,
@@ -144,7 +146,7 @@ export async function callsForMember(db: Db, user: User, groupId: string, now = 
       lockAt: c.lockAt, eventAt: c.eventAt, openToAllAt: c.eventAt, locked: isLocked(c, now),
       status: c.status === "settled" || c.status === "void" ? "settled" : "active",
       canPick: false, canCancel: false, canReport: false, canShare: false, canInvite: false,
-      myPick: null, eligibleCount: 0, pickCount: null, split: null, settler: null, isSettler: false,
+      myPick: null, eligibleCount: 0, pendingInvites: 0, pickCount: null, split: null, settler: null, isSettler: false,
       awaitingResult: false, canSettle: false, proposedResult: null, proposedBy: null,
       disputeEndsAt: null, canDispute: false, disputedBy: null, voteClosesAt: null,
       votesCast: null, eligibleVoters: null, myVote: null, canVote: false, voteTally: null,
@@ -189,6 +191,7 @@ export async function callsForMember(db: Db, user: User, groupId: string, now = 
       myPick: v.canSeeOwnPick ? myPick : null,
       pickCount: v.canSeePickCount ? countedPicks.length : null,
       eligibleCount: eligible.size,
+      pendingInvites,
       split: v.canSeeSplit ? split : null,
 
       settler: label(c.settlerId),
@@ -196,7 +199,7 @@ export async function callsForMember(db: Db, user: User, groupId: string, now = 
       awaitingResult,
       canSettle,
       openToAllAt,
-      proposedResult: c.proposedResult,
+      proposedResult: v.canSeeSplit || canDispute ? c.proposedResult : null,
       proposedBy: label(c.proposedBy),
       disputeEndsAt: disputeEnd,
       canDispute,
@@ -207,13 +210,13 @@ export async function callsForMember(db: Db, user: User, groupId: string, now = 
       myVote: vs?.mine ?? null,
       canVote,
       voteTally: v.canSeeVoteTally && c.disputedBy ? (vs?.counts ?? {}) : null,
-      result: c.status === "settled" ? c.result : null,
+      result: v.canSeeSplit && c.status === "settled" ? c.result : null,
       voidReason: c.status === "void" ? c.voidReason : null,
       comments: threads.get(c.id) ?? [],
       settledAt: c.status === "settled" || c.status === "void" ? c.settledAt : null,
-      myPoints: c.status === "settled" ? (myPointsOf.get(c.id) ?? null) : null,
-      rightCount: c.status === "settled" ? pickers.filter((p) => p.optionKey === c.result).length : null,
-      counted: c.status === "settled" ? pickers.length >= MIN_PICKERS : null,
+      myPoints: v.canSeeSplit && c.status === "settled" ? (myPointsOf.get(c.id) ?? null) : null,
+      rightCount: v.canSeeSplit && c.status === "settled" ? pickers.filter((p) => p.optionKey === c.result).length : null,
+      counted: v.canSeeSplit && c.status === "settled" ? pickers.length >= MIN_PICKERS : null,
       canHide: false,
       canReport: c.authorId !== user.id && !reportedByMe.has(c.id),
       authorId: c.authorId,

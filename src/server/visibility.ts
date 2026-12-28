@@ -3,7 +3,16 @@
  * (group page, share links, notifications, widgets) must build its output from this.
  * The rules are tested as a table in tests/visibility.test.ts: a leak fix is a new row there.
  */
-import type { CallStatus } from "./db/schema";
+import { and, eq, isNull } from "drizzle-orm";
+import { invitePlaces, type CallStatus } from "./db/schema";
+import type { Db, Tx } from "./db/types";
+
+/** A reserved name still counts while waiting for space. A reset reopens the place. */
+export async function hasPendingInvites(db: Db | Tx, groupId: string) {
+  const [place] = await db.select({ id: invitePlaces.id }).from(invitePlaces)
+    .where(and(eq(invitePlaces.groupId, groupId), isNull(invitePlaces.claimedAt))).limit(1);
+  return !!place;
+}
 
 export type CallSubjects = {
   subjectId: string | null;
@@ -21,6 +30,7 @@ export function isProtectedSubject(call: CallSubjects, userId: string) {
 
 export type CallState = CallSubjects & {
   allPicked?: boolean;
+  pendingInvites?: boolean;
   lockAt: Date;
   status: CallStatus;
   subjectPlaceId?: string | null;
@@ -47,7 +57,7 @@ export type CallVisibility = {
   canSeePickCount: boolean;
   /** Your own pick. */
   canSeeOwnPick: boolean;
-  /** How the group split across answers. After everyone picks or the deadline passes. */
+  /** How the group split across answers. Requires a complete invite list and either all eligible picks or the deadline. */
   canSeeSplit: boolean;
   /** How a dispute vote went. Only once the vote is over, so nobody votes with the crowd. */
   canSeeVoteTally: boolean;
@@ -66,7 +76,7 @@ export function isLocked(call: Pick<CallState, "lockAt">, now: Date) {
 const LIVE: CallStatus[] = ["active", "proposed", "disputed", "settled"];
 
 function sharerIsAllowed(call: CallState, userId: string) {
-  if (call.subjectId || call.subjectPlaceId || call.previousSubjectIds?.length) return false;
+  if (call.pendingInvites || call.subjectId || call.subjectPlaceId || call.previousSubjectIds?.length) return false;
   if (call.kind === "member") return call.result === userId;
   return true;
 }
@@ -107,8 +117,8 @@ export function callVisibility(call: CallState, viewer: Viewer, now: Date): Call
     canSeeCall: member,
     canSeePickCount: member && call.status !== "cancelled",
     canSeeOwnPick: member,
-    canSeeSplit: member && LIVE.includes(call.status) && (locked || !!call.allPicked),
-    canSeeVoteTally: member && final,
+    canSeeSplit: member && !call.pendingInvites && LIVE.includes(call.status) && (locked || call.status === "settled" || !!call.allPicked),
+    canSeeVoteTally: member && !call.pendingInvites && final,
     canPick: member && call.status === "active" && !locked,
     canShare: member && call.status === "settled" && sharerIsAllowed(call, userId),
     canInvite: member && !call.namedInvites && listPreviewAllowed(call, now),

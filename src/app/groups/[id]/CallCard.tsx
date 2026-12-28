@@ -35,6 +35,7 @@ function stageChip(call: CallView, t: Times): { text: string; tone?: "soon" | "l
   if (call.canVote) return { text: `Vote until ${t.voteCloses}`, tone: "soon" };
   if (call.canDispute) return { text: `Check by ${t.disputeEnds}`, tone: "later" };
   if (call.canPick && !call.myPick) return { text: `Pick by ${t.lock}`, tone: t.lockUrgency };
+  if (call.status === "settled" && call.pendingInvites) return { text: "Reveal locked", tone: "later" };
   if (call.status === "settled") return { text: "Settled", tone: "done" };
   if (call.status === "void") return { text: "Called off" };
   if (call.status === "disputed") return { text: `Vote until ${t.voteCloses}`, tone: "soon" };
@@ -238,7 +239,7 @@ export function CallCard({
           </form>}
         </Sheet>
       )}
-      {!reveal && (call.kind === "member" ? (
+      {!reveal && (!call.locked || !call.pendingInvites) && (call.kind === "member" ? (
         <form action={action} className="people-options" onSubmit={() => void haptic("light")}>
           {hidden}
           <input type="hidden" name="op" value="pick" />
@@ -293,7 +294,12 @@ export function CallCard({
         })}
       </form>
       ))}
-      {!reveal && call.pickCount !== null && (
+      {call.pendingInvites > 0 && call.status !== "void" ? (
+        <p className="invite-lock">
+          <strong>Waiting for {call.pendingInvites} {call.pendingInvites === 1 ? "friend" : "friends"} to join</strong>
+          <span>{call.pickCount} picked · The reveal stays locked until everyone on the list joins.</span>
+        </p>
+      ) : !reveal && call.pickCount !== null && (
         <p className="muted small">
           {call.locked ? `${call.pickCount} picked` :
             `${call.pickCount} of ${call.eligibleCount} picked · See the split when everyone picks or time runs out.`}
@@ -348,7 +354,7 @@ export function CallCard({
       )}
 
       {/* Result entered, open to dispute */}
-      {call.status === "proposed" && (
+      {call.status === "proposed" && call.proposedResult && (
         <div className="phase">
           <p className="small">
             <strong>{call.proposedBy}</strong> says: <strong>{labelOf(call.proposedResult)}</strong>. Final{" "}
@@ -378,8 +384,7 @@ export function CallCard({
       {call.status === "disputed" && (
         <div className="phase">
           <p className="small">
-            <strong>{call.disputedBy}</strong> disputed <strong>{call.proposedBy}</strong>&apos;s answer (
-            {labelOf(call.proposedResult)}). Group vote until {times.voteCloses} · {call.votesCast} of {call.eligibleVoters} voted.
+            <strong>{call.disputedBy}</strong> disputed <strong>{call.proposedBy}</strong>&apos;s answer{call.proposedResult && ` (${labelOf(call.proposedResult)})`}. Group vote until {times.voteCloses} · {call.votesCast} of {call.eligibleVoters} voted.
           </p>
           {call.myVote && <p className="small muted">You voted: {labelOf(call.myVote)}</p>}
           {call.canVote && (

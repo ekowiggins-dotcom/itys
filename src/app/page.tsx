@@ -53,7 +53,7 @@ const STEPS = [
   {
     n: "2",
     title: "Everyone picks",
-    text: "See the group split when everyone picks or time runs out. Individual answers stay private.",
+    text: "Once everyone joins, see the group split when everyone picks or time runs out. Individual answers stay private.",
   },
   {
     n: "3",
