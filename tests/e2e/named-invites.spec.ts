@@ -180,7 +180,14 @@ test("tap to join, extra name approval and a private step in the year round", as
   const vote = sam.locator(".call", { hasText: secret });
   await vote.getByRole("button", { name: "Yes", exact: true }).click();
   await expect(vote.getByRole("button", { name: /Yes, your pick/ })).toBeVisible();
-  await expect(vote.locator(".invite-lock")).toContainText("Waiting for 1 friend to join");
+  const banner = sam.locator(".roster-banner");
+  await expect(banner).toHaveCount(1);
+  await expect(banner).toContainText("3 of 4 are in");
+  await expect(banner.locator("a")).toHaveCount(0);
+  await expect(vote.locator(".question-art")).toHaveAttribute("data-topic", "sport");
+  await banner.screenshot({ path: info.outputPath("roster.png") });
+  await banner.getByRole("button").click();
+  await expect(banner).toHaveCount(0);
   await expect(vote.locator(".breakdown")).toHaveCount(0);
   await shot(sam, "08-vote", ".call:has-text('marathon')");
   await vote.evaluate(el => el.scrollIntoView({ block: "center" }));

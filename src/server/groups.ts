@@ -44,6 +44,7 @@ export type GroupView = {
   inviteToken: string | null;
   namedInvites: boolean;
   pendingNames: string[];
+  pendingInvites: number;
   mySelection: { ref: string; choices: { id: string; name: string }[] } | "locked" | null;
   /** Group coverage is independent of who administers it. */
   plan: GroupPlan;
@@ -224,6 +225,11 @@ export async function groupForMember(db: Db, user: User, groupId: string, now = 
   const color = groupColorKey(group.color, group.id);
   const plan = await groupPlan(db, groupId, now);
   const choices = group.namedInvites ? await placeChoices(db, groupId, null, user) : null;
+  // Include reserved names waiting for a space, even when they can't be selected.
+  const pendingInvites = group.namedInvites
+    ? (await db.select({ n: count() }).from(invitePlaces)
+        .where(and(eq(invitePlaces.groupId, groupId), isNull(invitePlaces.claimedAt))))[0].n
+    : 0;
   const mine = choices?.rejoining && me.role === "member" && !me.hasAnswered
     ? (await db.select({ id: invitePlaces.id, at: invitePlaces.claimedAt }).from(invitePlaces)
         .where(and(eq(invitePlaces.groupId, groupId), eq(invitePlaces.userId, user.id))))[0]
@@ -238,6 +244,7 @@ export async function groupForMember(db: Db, user: User, groupId: string, now = 
     members: list,
     inviteToken: me.role === "admin" ? group.inviteToken : null,
     namedInvites: group.namedInvites,
+    pendingInvites,
     pendingNames: choices?.names.map((p) => p.name) ?? [],
     mySelection: mine?.at && choices ? { ref: `${mine.id}/${mine.at.toISOString()}`, choices: choices.names }
       : choices?.rejoining && me.role === "member" && me.hasAnswered ? "locked" : null,

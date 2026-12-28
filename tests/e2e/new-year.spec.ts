@@ -123,7 +123,11 @@ for (const colorScheme of ["light", "dark"] as const) {
     const first = friend.locator(".call", { hasText: "Who’ll get the first text after midnight?" });
     await first.getByRole("button", { name: /Deniz/ }).click();
     await expect(first.getByRole("button", { name: /Deniz, your pick/ })).toBeVisible();
-    await expect(first.getByRole("button", { name: /Burcu/ })).toBeVisible();
+    await expect(first.locator(".question-art")).toHaveAttribute("data-topic", "chat");
+    await first.getByRole("button", { name: /Deniz, your pick/ }).click();
+    const change = friend.getByRole("dialog", { name: "Change my pick" });
+    await expect(change.getByRole("button", { name: /Burcu/ })).toBeVisible();
+    await change.getByRole("button", { name: "Deniz" }).click();
     const binary = friend.locator(".call", { hasText: "Will we see fireworks at midnight?" });
     await binary.getByRole("button", { name: "Yes", exact: true }).click();
     await expect(binary.getByRole("button", { name: /Yes, your pick/ })).toBeVisible();
