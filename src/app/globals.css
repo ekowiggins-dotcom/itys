@@ -3015,3 +3015,26 @@ button.discuss.has-comments { background: var(--soon-bg); color: var(--soon); pa
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
   overflow: hidden; overflow-wrap: anywhere; margin-top: 4px; color: var(--text); font-weight: 500;
 }
+.question-cover .banner-scene { right: 2%; width: 33%; max-height: 96%; }
+.question-cover:has(.banner-scene) { padding-right: 36%; min-height: 128px; }
+.question-cover[data-topic=festival], .question-cover[data-topic=concert] {
+  color: white;
+  background:
+    linear-gradient(68deg, transparent 58%, #ffffff20 58%, transparent 74%),
+    linear-gradient(-66deg, transparent 22%, #85eaff55 22%, transparent 37%),
+    linear-gradient(130deg, #141244, #2840ac 68%, #477afc);
+}
+.question-cover[data-topic=concert] { background-color: #481253; background-blend-mode: screen, screen, hard-light; }
+.question-cover[data-topic=kosovo] { color: white; background: #2148a5; }
+.question-cover[data-topic=wedding] { color: #502f15; background: linear-gradient(115deg, #ffe3b4, #fff6db 65%, #ffc982); }
+.question-cover[data-topic=social] {
+  color: white;
+  background: radial-gradient(ellipse at 99% 118%, #ffe572 5%, #ff793c 25%, transparent 51%),
+    linear-gradient(146deg, #392196 5%, #8c168f 46%, #d4095a 83%);
+}
+.question-cover[data-topic=work] {
+  color: #07392d;
+  background: repeating-linear-gradient(90deg, transparent 0 21px, #0b664610 21px 22px),
+    repeating-linear-gradient(0deg, transparent 0 21px, #0b664610 21px 22px), #b2efd3;
+}
+.question-cover[data-topic=work] .doodle { transform: rotate(-5deg); }

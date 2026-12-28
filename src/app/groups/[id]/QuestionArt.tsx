@@ -3,7 +3,7 @@ import { callTheme } from "@/lib/call-theme";
 const art = {
   love: <path fill="#ff6389" d="M24 41 6 23C-3 11 14 0 24 13 34 0 51 11 42 23Z"/>,
   travel: <path fill="#80c7ff" d="m5 25 36-20 1 6-12 12 6 15-5 4-10-13-9 6-1 6-4 1-1-10Z"/>,
-  work: <><path d="M17 16V9h14v7"/><rect x="5" y="15" width="38" height="25" rx="5" fill="#ffa85b"/><path d="M6 23q18 12 36 0M24 27v6"/></>,
+  work: <><path fill="none" stroke="#136846" d="M3 12 12 4l11 4 15-7m-6 0h6v6" strokeWidth="2"/><path d="M17 16V9h14v7"/><rect x="5" y="15" width="38" height="25" rx="5" fill="#ffa85b"/><path d="M6 23q18 12 36 0M24 27v6"/></>,
   chat: <><path fill="#71dcd9" d="M5 16Q5 7 15 7h18q10 0 10 10v8q0 10-10 10h-9L11 43v-9q-6-2-6-9Z"/><path d="M15 21h1m7 0h1m7 0h1" strokeWidth="5"/></>,
   sport: <><path d="M15 12H4q0 15 14 15m15-15h11q0 15-14 15M24 30v10m-9 1h18"/><path fill="#ffd075" d="M12 6h24q0 25-12 25T12 6Z"/></>,
   food: <><path fill="#ffd075" d="M4 14Q24 0 44 14L24 43Z"/><path d="M8 19q16-10 32 0"/><g fill="#ff6b4a" strokeWidth="1.6"><circle cx="20" cy="22" r="3"/><circle cx="29" cy="25" r="3"/></g></>,
@@ -54,11 +54,62 @@ const flags = {
   france: <><path fill="#002395" d="M0 0h23v30H0Z"/><path fill="#ed2939" d="M37 0h23v30H37Z"/></>,
 };
 
+function Stars() {
+  return <g fill="white">
+    {[[10, 28], [25, 19], [42, 14], [60, 14], [77, 19], [92, 28]].map(([x,y]) =>
+      <path key={x} transform={`translate(${x} ${y})`} d="M0-6 1.6-2 6-2 2.5 1 4 5 0 2.6-4 5-2.5 1-6-2-1.6-2Z"/>)}
+  </g>;
+}
+
+function Stage({ kosovo }: { kosovo: boolean }) {
+  return <>
+    {kosovo && <Stars />}
+    <g transform="rotate(33 52 66)" stroke="#102052" strokeWidth="3" strokeLinejoin="round">
+      <path fill="#ffcb57" d="M40 61h24l-5 49H45Z"/>
+      <path d="M54 65v40" stroke="white" opacity=".65"/>
+      <circle cx="52" cy="50" r="21" fill="#ffce60"/>
+      <path d="M33 43q19 7 38 0M32 52q20 8 40 0M36 61q16 7 32 0M46 30q-11 20 0 39M58 30q11 20 0 39" fill="none" strokeWidth="1.6"/>
+      <rect x="29" y="47" width="46" height="7" rx="3" fill="#fff3bd"/>
+    </g>
+    <path d="M8 78v-9m8 12V61m8 13v-8m48 29V76m8 23V68m8 24V79m8 6V75" fill="none" stroke="#ffe071" strokeWidth="4" strokeLinecap="round"/>
+  </>;
+}
+
+const scenes = {
+  festival: <Stage kosovo />,
+  concert: <Stage kosovo={false} />,
+  kosovo: <><Stars/><path fill="#ffd05b" d="m49 34 7 9 9 1 4 11 10 4-2 7 9 6-12 9-8-1-9 6-7-3-5 16-8-10-2-12-17-7 6-14 10 1 2-10Z"/></>,
+  wedding: <>
+    <g transform="rotate(15 50 65)">
+      <circle cx="50" cy="69" r="29" fill="none" stroke="#9d5712" strokeWidth="11"/>
+      <circle cx="50" cy="69" r="29" fill="none" stroke="#ffca50" strokeWidth="7"/>
+      <path d="M25 68q1-12 12-19" stroke="white" strokeWidth="3" fill="none"/>
+      <path fill="#ccfaff" stroke="#163553" strokeWidth="2.5" d="M25 25 36 12h28l11 13-25 23Z"/>
+      <path fill="white" stroke="#163553" strokeWidth="1.6" d="m36 12 6 13 8-13 8 13 6-13M25 25h50M42 25l8 23 8-23"/>
+    </g>
+    <path fill="#a95e13" d="M18 12Q20 25 30 26Q19 28 18 41Q16 28 6 26Q16 25 18 12M87 75Q88 84 97 85Q89 87 87 96Q85 87 78 85Q85 84 87 75"/>
+  </>,
+  social: <g transform="rotate(10 50 60)">
+    <g fill="none" stroke="white" strokeWidth="5">
+      <rect x="18" y="14" width="68" height="68" rx="20"/>
+      <circle cx="52" cy="48" r="16"/>
+    </g>
+    <circle cx="72" cy="28" r="4" fill="white"/>
+    <path d="M14 66h48q8 0 8 8v18q0 8-8 8H45l-8 9-8-9H14q-8 0-8-8V74q0-8 8-8" fill="#fa2855" stroke="white" strokeWidth="2"/>
+    <g fill="white"><circle cx="28" cy="78" r="5"/><path d="M18 92q0-9 10-9t10 9Z"/></g>
+    <path stroke="white" d="M45 83h13m-6.5-6.5v13" strokeWidth="3.5" strokeLinecap="round"/>
+  </g>,
+};
+
 export function QuestionCover({ text, children }: { text: string; children: React.ReactNode }) {
   const topic = callTheme(text);
   return <div className="question-cover question-art" data-topic={topic}>
     {children}
-    {topic === "holiday" ? <Beach /> : topic in flags ? (
+    {topic === "holiday" ? <Beach /> : topic in scenes ? (
+      <svg className="banner-scene" viewBox="0 0 102 116" aria-hidden="true">
+        {scenes[topic as keyof typeof scenes]}
+      </svg>
+    ) : topic in flags ? (
       <svg className="country" viewBox="10 0 40 30" preserveAspectRatio="none" aria-hidden="true">
         {flags[topic as keyof typeof flags]}
       </svg>
