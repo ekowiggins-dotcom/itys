@@ -9,8 +9,7 @@ import { Avatar } from "../../components/Avatar";
 import { Chip } from "../../components/Chip";
 import { Toast } from "../../components/Toast";
 import { Sheet } from "../../components/Sheet";
-import { CalledItStamp } from "../../components/Stamp";
-import { Celebrate } from "../../components/Celebrate";
+import Link from "next/link";
 import { Tip } from "../../components/Tip";
 import { haptic } from "../../NativeBridge";
 import { inviteMessage } from "@/lib/invite-text";
@@ -85,10 +84,12 @@ export function CallCard({
 }) {
   const [state, action, pending] = useActionState(callAction, undefined);
   const chip = stageChip(call, times);
-  const won = call.status === "settled" && !!call.counted && (call.myPoints ?? 0) > 0;
+  const final = call.status === "settled";
+  const reveal = call.split ? `/reveal/${groupId}/${call.id}` : null;
   const [menuOpen, setMenuOpen] = useState(false);
   const [disputeOpen, setDisputeOpen] = useState(false);
-  const hasMenu = (call.canPick && !!call.myPick) || call.canCancel || call.canShare || call.canReport;
+  const hasMenu = (call.canPick && !!call.myPick) || call.canCancel || call.canReport;
+  const details = reveal ?? (call.myPick && call.canPick ? `/reveal/${groupId}/${call.id}` : null);
   const shares = call.split && call.pickCount ? percentages(call.options.map(o => call.split?.[o.key] ?? 0)) : null;
   const labelOf = (key: string | null) =>
     key === VOID ? "Called off (didn't happen or unclear)" : (call.options.find((o) => o.key === key)?.label ?? "");
@@ -136,14 +137,6 @@ export function CallCard({
       {hasMenu && (
         <Sheet title="Call options" open={menuOpen} onClose={() => setMenuOpen(false)}>
           <div className="menu" onSubmit={() => setMenuOpen(false)}>
-            {call.canShare && (
-              <form action={action}>
-                {hidden}
-                <button type="submit" name="op" value="share" className="menu-item">
-                  Share result
-                </button>
-              </form>
-            )}
             {call.canPick && call.myPick && (
               <form action={action}>
                 {hidden}
@@ -193,31 +186,44 @@ export function CallCard({
           </div>
         </Sheet>
       )}
-      <p className="call-text">{call.text}</p>
+      <p className="call-text">{details ? <Link href={details} prefetch={false}>{call.text}</Link> : call.text}</p>
       {call.subject && <p className="muted small">About {call.subject}</p>}
       {!inRound && call.canPick && !call.myPick && (
         <Tip id="pick">Make your pick. Only you see your answer.</Tip>
       )}
 
-      {shares ? (
-        <form action={action} className="breakdown" onSubmit={() => void haptic("light")}>
-          {hidden}
-          <input type="hidden" name="op" value="pick" />
+      {reveal && (
+        <Link href={reveal} prefetch={false} className="breakdown" onClick={() => void haptic("light")}>
           <div className="split-heading">
-            <strong>Group split</strong>
+            <strong>{final ? "Reveal result" : "View group split"} →</strong>
             <span>{call.locked ? `${call.pickCount} picked` : "Everyone’s in"}</span>
           </div>
-          {call.options.map((o, i) => (
-            <button key={o.key} name="option" value={o.key} disabled={!call.canPick || pending}
-              aria-pressed={call.myPick === o.key} className="share-row">
-              <span>{o.label}{call.myPick === o.key && <small> · You</small>}{call.result === o.key && <small> · Correct</small>}</span>
-              <strong>{shares[i]}%</strong>
-              <span className="share-track" aria-hidden="true"><span style={{ width: `${shares[i]}%` }} /></span>
-            </button>
-          ))}
-          {call.canPick && <p className="small">Tap an answer to change your pick.</p>}
-        </form>
-      ) : call.kind === "member" ? (
+          {!final && shares && <>
+            <div className="mini-track" aria-hidden="true">
+              {shares.map((pct, i) => <span key={i} data-tone={i % 4} style={{ width: `${pct}%` }} />)}
+            </div>
+            <div className="mini-labels">
+              {call.options.map((o, i) => <span key={o.key} data-tone={i % 4}>{o.label} {shares[i]}%</span>)}
+            </div>
+          </>}
+          {final && <span className="small">See the answer and how the group picked</span>}
+        </Link>
+      )}
+      {reveal && call.canPick && (
+        <Sheet title="Change my pick" trigger={open => (
+          <button type="button" className="link edit-pick" onClick={open}>Your pick · {labelOf(call.myPick)} · Change</button>
+        )}>
+          {close => <form action={action} className="options" onSubmit={close}>
+            {hidden}
+            <input type="hidden" name="op" value="pick" />
+            {call.options.map(o => <button key={o.key} name="option" value={o.key} disabled={pending}
+              className={call.myPick === o.key ? "option mine" : "option"} aria-pressed={call.myPick === o.key}>
+              {o.label}
+            </button>)}
+          </form>}
+        </Sheet>
+      )}
+      {!reveal && (call.kind === "member" ? (
         <form action={action} className="people-options" onSubmit={() => void haptic("light")}>
           {hidden}
           <input type="hidden" name="op" value="pick" />
@@ -271,8 +277,8 @@ export function CallCard({
           );
         })}
       </form>
-      )}
-      {!shares && call.pickCount !== null && (
+      ))}
+      {!reveal && call.pickCount !== null && (
         <p className="muted small">
           {call.locked ? `${call.pickCount} picked` :
             `${call.pickCount} of ${call.eligibleCount} picked · See the split when everyone picks or time runs out.`}
@@ -372,31 +378,6 @@ export function CallCard({
       )}
 
       {/* Final */}
-      {call.status === "settled" && (
-        <div className="phase result-row">
-          {won && <CalledItStamp points={call.myPoints!} date={times.settledStamp ?? ""} size={96} />}
-          <p className="small result-text">
-            <span className="ok">Settled: {labelOf(call.result)}</span>
-            <br />
-            {call.counted ? (
-              <>
-                {won ? (
-                  <strong>You called it! +{call.myPoints}</strong>
-                ) : call.myPick ? (
-                  <span>Not this time.</span>
-                ) : null}
-                {(won || call.myPick) && <br />}
-                <span className="muted">
-                  {call.rightCount} of {call.pickCount} called it
-                </span>
-              </>
-            ) : (
-              <span className="muted">Didn&apos;t count for points (fewer than 2 picks).</span>
-            )}
-          </p>
-          {won && <Celebrate id={call.id} />}
-        </div>
-      )}
       {call.status === "void" && (
         <p className="small muted">
           Called off: nobody scores.{" "}
@@ -404,7 +385,7 @@ export function CallCard({
           {call.voidReason === "vote" ? "The group vote didn't reach a majority." : ""}
         </p>
       )}
-      {call.voteTally && (
+      {!final && call.voteTally && (
         <p className="small muted">
           Vote:{" "}
           {Object.entries(call.voteTally)
@@ -413,15 +394,6 @@ export function CallCard({
         </p>
       )}
 
-      {call.canShare && (
-        <form action={action} className="row">
-          {hidden}
-          <button type="submit" name="op" value="share" className="secondary" disabled={pending}>
-            Share result
-          </button>
-        </form>
-      )}
-      {state?.shareUrl && <ShareLink url={state.shareUrl} text={call.text} />}
       {state?.error && (
         <p className="error small" role="alert">
           {state.error}
