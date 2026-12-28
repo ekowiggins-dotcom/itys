@@ -22,6 +22,8 @@ test("anonymous discussion and early group split across friends", async ({ page,
   await sheet.getByText("Post anonymously").click();
   await expect(sheet.locator(".own")).toContainText("shopping list");
   await sheet.getByText("Done").click();
+  await expect(card.locator(".discuss")).toContainText("shopping list");
+  await card.screenshot({ style: "nextjs-portal { display: none !important; }", path: info.outputPath("feed.png") });
 
   const ctx = await browser.newContext({ userAgent: APP_USER_AGENT, viewport: { width: 320, height: 880 }, colorScheme: "dark" });
   const friend = await ctx.newPage();
@@ -50,6 +52,7 @@ test("anonymous discussion and early group split across friends", async ({ page,
   await second.locator(".edit-pick").click();
   await friend.getByRole("dialog", { name: "Change my pick" }).getByRole("button", { name: "Yes" }).click();
   await expect(second.locator(".lead-poster")).toContainText("Yes");
+  await expect(second.locator(".discuss")).toContainText("shopping list");
   await second.locator(".discuss").click();
   const thread = friend.getByRole("dialog", { name: "Anonymous comments" });
   await expect(thread.locator(".bubble")).toContainText("Anonymous");

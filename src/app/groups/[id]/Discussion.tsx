@@ -54,12 +54,14 @@ function Thread({ call, groupId, close }: Props & { close: () => void }) {
 export function Discussion(props: Props) {
   const count = props.call.comments.length;
   return <Sheet title="Anonymous comments" trigger={open => (
-    <button type="button" className="discuss" onClick={open}>
+    <button type="button" className={count ? "discuss has-comments" : "discuss"} onClick={open}>
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true">
         <path d="M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H9l-6 4Z" />
         <path d="M7 9h10M7 13h6" />
       </svg>
-      {count ? `${count} anonymous comment${count === 1 ? "" : "s"}` : "Comment anonymously"}
+      <span className="discussion-label">{count ? `${count} anonymous comment${count === 1 ? "" : "s"}` : "Comment anonymously"}
+        {count > 0 && <span dir="auto">{props.call.comments[0].body}</span>}
+      </span>
       <span aria-hidden="true">›</span>
     </button>
   )}>{close => <Thread {...props} close={close} />}</Sheet>;

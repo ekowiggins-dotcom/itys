@@ -1,3 +1,4 @@
+import { RosterBanner } from "./RosterBanner";
 import Link from "next/link";
 import { CallCard, PrivateCallCard } from "./CallCard";
 import { PrivateDraft, RefreshFriends } from "./PrivateDraft";
@@ -91,9 +92,9 @@ export default async function CallsTab({ params, searchParams }: PageProps<"/gro
   return (
     <>
       <PlanNotice plan={group.plan} place="calls" />
-      {group.namedInvites && group.inviteToken && (
-        <p className="card banner"><Link href={`/groups/${id}/group`}>Invite friends or review new names →</Link></p>
-      )}
+      {group.namedInvites && <RosterBanner key={group.id + ":" + group.pendingInvites}
+        joined={group.members.length} pending={group.pendingInvites}
+        invitePath={group.inviteToken ? `/groups/${id}/group` : undefined} />}
       {sendList && (
         <SendList groupId={group.id} url={sendList}
           text={pendingOnly ? "Join our group on Who’ll to make predictions together!" : `I started our ${listCalls[0].list} predictions 👀 ${lead} Make your picks:`}

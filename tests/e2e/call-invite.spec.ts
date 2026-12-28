@@ -49,7 +49,7 @@ test("a friend joins a group through a shared call, with their pick", async ({ b
   await appPage.waitForURL(/\/c\/[A-Za-z0-9_-]{22}\?pick=/);
   await appPage.getByRole("button", { name: /Join and lock in Şükrü/ }).click();
   await appPage.waitForURL(/\/groups\/[0-9a-f-]{36}$/);
-  const mine = appPage.locator(".call").filter({ hasText: "Kim düğüne en son gelecek?" }).locator(".person.mine");
+  const mine = appPage.locator(".call").filter({ hasText: "Kim düğüne en son gelecek?" }).locator(".picked-row");
   await expect(mine).toContainText("Şükrü");
   await app.close();
 });

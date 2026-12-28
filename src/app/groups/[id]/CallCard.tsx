@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import { QuestionCover } from "./QuestionArt";
 import { Discussion } from "./Discussion";
 import { leadingShare } from "@/lib/percentages";
 import { callAction } from "../../actions";
@@ -35,7 +36,7 @@ function stageChip(call: CallView, t: Times): { text: string; tone?: "soon" | "l
   if (call.canVote) return { text: `Vote until ${t.voteCloses}`, tone: "soon" };
   if (call.canDispute) return { text: `Check by ${t.disputeEnds}`, tone: "later" };
   if (call.canPick && !call.myPick) return { text: `Pick by ${t.lock}`, tone: t.lockUrgency };
-  if (call.status === "settled" && call.pendingInvites) return { text: "Waiting for friends" };
+  if (call.status === "settled" && call.pendingInvites) return { text: "Picks closed" };
   if (call.status === "settled") return { text: "Settled", tone: "done" };
   if (call.status === "void") return { text: "Called off" };
   if (call.status === "disputed") return { text: `Vote until ${t.voteCloses}`, tone: "soon" };
@@ -66,43 +67,17 @@ export function PrivateCallCard({ groupId, callId }: { groupId: string; callId: 
   );
 }
 
-function WaitingPoster({ call }: { call: CallView }) {
-  const { pendingInvites, pickCount, eligibleCount, locked } = call;
-  const waiting = pendingInvites > 0;
-  if (!waiting && locked) return <p className="small muted">Poll closed · {pickCount} picked</p>;
-
-  return (
-    <div className={waiting ? "wait-poster invite-lock" : "wait-poster"}>
-      <strong>{waiting
-        ? `Waiting for ${pendingInvites} ${pendingInvites === 1 ? "friend" : "friends"} to join`
-        : `${pickCount} of ${eligibleCount} picked`}</strong>
-      {waiting ? (
-        <svg viewBox="0 0 80 52" aria-hidden="true" fill="var(--brand-ink)">
-          <g transform="rotate(-12 26 27)">
-            <circle cx="26" cy="27" r="23" fill="var(--coral)" />
-            <ellipse cx="15" cy="23" rx="2.3" ry="4.6" />
-            <ellipse cx="26" cy="23" rx="2.3" ry="4.6" />
-            <path d="M14 33q6 7 13 0" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
-          </g>
-          <g transform="rotate(10 57 30)">
-            <circle cx="57" cy="30" r="20" fill="var(--lime)" stroke="var(--bg)" strokeWidth="3" />
-            <ellipse cx="48" cy="27" rx="2" ry="4"/>
-            <ellipse cx="58" cy="27" rx="2" ry="4"/>
-            <circle cx="53" cy="37" r="3"/>
-          </g>
-        </svg>
-      ) : eligibleCount > 0 && (
-        <div className="wait-track" aria-hidden="true">
-          {eligibleCount <= 16 ? Array.from({ length: eligibleCount }, (_, i) => (
-            <i key={i} className={i < (pickCount ?? 0) ? "filled" : undefined} />
-          )) : <progress max={eligibleCount} value={pickCount ?? 0} />}
-        </div>
-      )}
-      <span className="wait-note">{waiting
-        ? "The reveal waits for everyone on the invite list."
-        : "See the split when everyone picks or time runs out."}</span>
-    </div>
-  );
+function Participation({ call }: { call: CallView }) {
+  const { pickCount, eligibleCount } = call;
+  if (!eligibleCount || pickCount === null || call.locked || !pickCount) return null;
+  return <div className="participation">
+    <span>{call.pendingInvites ? `${pickCount} picked` : `${pickCount} of ${eligibleCount} picked`}</span>
+    {!call.pendingInvites && <div className="wait-track" aria-hidden="true">
+      {eligibleCount <= 16 ? Array.from({ length: eligibleCount }, (_, i) => (
+        <i key={i} className={i < pickCount ? "filled" : undefined} />
+      )) : <progress max={eligibleCount} value={pickCount} />}
+    </div>}
+  </div>;
 }
 
 export function CallCard({
@@ -126,6 +101,7 @@ export function CallCard({
   const chip = stageChip(call, times);
   const final = call.status === "settled";
   const reveal = call.split ? `/reveal/${groupId}/${call.id}` : null;
+  const compact = !inRound && !reveal && call.canPick && !!call.myPick;
   const [menuOpen, setMenuOpen] = useState(false);
   const [disputeOpen, setDisputeOpen] = useState(false);
   const hasMenu = (call.canPick && !!call.myPick) || call.canCancel || call.canReport;
@@ -226,7 +202,9 @@ export function CallCard({
           </div>
         </Sheet>
       )}
-      <p className="call-text">{details ? <Link href={details} prefetch={false}>{call.text}</Link> : call.text}</p>
+      <QuestionCover text={call.text}>
+        <p className="call-text">{details ? <Link href={details} prefetch={false}>{call.text}</Link> : call.text}</p>
+      </QuestionCover>
       {call.subject && <p className="muted small">About {call.subject}</p>}
       {!inRound && call.canPick && !call.myPick && (
         <Tip id="pick">Make your pick. Only you see your answer.</Tip>
@@ -264,9 +242,12 @@ export function CallCard({
           )}
         </Link>
       )}
-      {reveal && call.canPick && (
+      {(reveal || compact) && call.canPick && (
         <Sheet title="Change my pick" trigger={open => (
-          <button type="button" className="link edit-pick" onClick={open}>Change my pick</button>
+          compact ? <button type="button" className="picked-row" onClick={open}
+            aria-label={`${labelOf(call.myPick)}, your pick. Change my pick`}>
+            <strong>✓ {labelOf(call.myPick)}</strong><span>Change</span>
+          </button> : <button type="button" className="link edit-pick" onClick={open}>Change my pick</button>
         )}>
           {close => <form action={action} className="options" onSubmit={close}>
             {hidden}
@@ -278,7 +259,7 @@ export function CallCard({
           </form>}
         </Sheet>
       )}
-      {!reveal && (!call.locked || !call.pendingInvites) && (call.kind === "member" ? (
+      {!compact && !reveal && (!call.locked || !call.pendingInvites) && (call.kind === "member" ? (
         <form action={action} className="people-options" onSubmit={() => void haptic("light")}>
           {hidden}
           <input type="hidden" name="op" value="pick" />
@@ -333,9 +314,7 @@ export function CallCard({
         })}
       </form>
       ))}
-      {!reveal && call.status !== "void" && (call.pendingInvites > 0 || call.pickCount !== null) && (
-        <WaitingPoster call={call} />
-      )}
+      {!reveal && !inRound && call.status === "active" && <Participation call={call} />}
       <Discussion groupId={groupId} call={call} />
 
       {call.canInvite && (
